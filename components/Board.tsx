@@ -1,80 +1,135 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usd, loss } from "@/lib/format";
 import type { BoardRow } from "@/lib/types";
 
+type Kind = "trending" | "stocks";
 const sev = (l: number) => (l >= 0.1 ? "bad" : l >= 0.02 ? "warn" : "ok");
 
-export function Board() {
-  const [rows, setRows] = useState<BoardRow[] | null>(null);
-  const [size, setSize] = useState(1000);
-  const [at, setAt] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [now, setNow] = useState(Date.now());
+const SUB: Record<Kind, (size: string) => string> = {
+  trending: (s) => `What ${s} of today's trending Solana tokens actually sells for.`,
+  stocks: (s) => `What ${s} of tokenized US stocks on Solana actually sells for.`,
+};
 
+export function Board() {
+  const [kind, setKind] = useState<Kind>("trending");
+  const [data, setData] = useState<Partial<Record<Kind, { rows: BoardRow[]; at: number }>>>({});
+  const [size, setSize] = useState(1000);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<Partial<Record<Kind, boolean>>>({});
+  const [now, setNow] = useState(Date.now());
+  const kindRef = useRef(kind);
+  kindRef.current = kind;
+
+  const load = useCallback(async (k: Kind, fresh = false) => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/trending?kind=${k}${fresh ? "&fresh=1" : ""}`, fresh ? { cache: "no-store" } : undefined);
+      const j = await res.json();
+      if (!res.ok || !Array.isArray(j.rows)) throw new Error();
+      setData((d) => ({ ...d, [k]: { rows: j.rows, at: j.at } }));
+      setSize(j.size);
+      setFailed((f) => ({ ...f, [k]: false }));
+    } catch {
+      setFailed((f) => ({ ...f, [k]: true }));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  // Live: refresh whichever list is showing every 30s.
   useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      try {
-        const res = await fetch("/api/trending");
-        const j = await res.json();
-        if (!alive) return;
-        if (!res.ok || !Array.isArray(j.rows)) throw new Error();
-        setRows(j.rows);
-        setSize(j.size);
-        setAt(j.at);
-        setFailed(false);
-      } catch {
-        if (alive) setFailed(true);
-      }
-    };
-    load();
-    const poll = setInterval(load, 30_000);
+    load("trending");
+    const poll = setInterval(() => load(kindRef.current), 30_000);
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => {
-      alive = false;
       clearInterval(poll);
       clearInterval(tick);
     };
-  }, []);
+  }, [load]);
 
-  if (failed && !rows) return null;
-  const ago = at ? Math.max(0, Math.round((now - at) / 1000)) : null;
+  const pick = (k: Kind) => {
+    setKind(k);
+    if (!data[k]) load(k);
+  };
+
+  const cur = data[kind];
+  const ago = cur ? Math.max(0, Math.round((now - cur.at) / 1000)) : null;
+  if (failed.trending && !data.trending && kind === "trending") return null;
 
   return (
     <section className="board" aria-label="Worst exits right now">
       <header className="board-head">
         <h2>Worst exits right now</h2>
-        <span className="live" title="Refreshes every 30 seconds">
-          <i aria-hidden />
-          {ago === null ? "Live" : ago < 5 ? "Just now" : `${ago}s ago`}
-        </span>
+        <div className="board-tools">
+          <span className="live" title="Updates every 30 seconds">
+            <i aria-hidden />
+            {ago === null ? "Live" : ago < 5 ? "Just now" : ago < 60 ? `${ago}s ago` : `${Math.floor(ago / 60)}m ago`}
+          </span>
+          <button
+            className={`refresh ${busy ? "is-busy" : ""}`}
+            onClick={() => load(kind, true)}
+            aria-label="Refresh prices"
+            title="Refresh prices"
+            disabled={busy}
+          >
+            <RefreshIcon />
+          </button>
+        </div>
       </header>
-      <p className="board-sub">What {usd(size)} of today&apos;s trending Solana tokens actually sells for.</p>
 
-      <ol className="board-rows">
-        {(rows ?? Array.from({ length: 6 }, () => null)).map((r, i) =>
-          r ? (
-            <li key={r.mint} className="brow">
-              {r.image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={r.image} alt="" width={30} height={30} loading="lazy" />
-              ) : (
-                <span className="tok-ph sm">{r.symbol.slice(0, 1)}</span>
-              )}
-              <span className="b-sym">{r.symbol}</span>
-              <span className="b-out">{usd(r.out)}</span>
-              <span className={`chip ${sev(r.loss)}`}>{loss(r.loss * 100)}</span>
-            </li>
-          ) : (
-            <li key={i} className="brow is-skel" aria-hidden>
-              <span className="tok-ph sm" />
-              <span className="skel-line" />
-            </li>
-          ),
-        )}
-      </ol>
+      <div className="seg" role="tablist" aria-label="What to show">
+        {(["trending", "stocks"] as Kind[]).map((k) => (
+          <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""} onClick={() => pick(k)}>
+            {k === "trending" ? "Trending tokens" : "Stocks"}
+          </button>
+        ))}
+      </div>
+      <p className="board-sub">{SUB[kind](usd(size))}</p>
+
+      {failed[kind] && !cur ? (
+        <p className="board-empty">Couldn&apos;t load this list. Try the refresh button.</p>
+      ) : (
+        <ol className="board-rows" aria-busy={!cur}>
+          {(cur?.rows ?? Array.from({ length: 6 }, () => null)).map((r, i) =>
+            r ? (
+              <li key={r.mint} className="brow">
+                {r.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={r.image} alt="" width={30} height={30} loading="lazy" />
+                ) : (
+                  <span className="tok-ph sm">{r.symbol.slice(0, 1)}</span>
+                )}
+                <span className="b-sym">{r.symbol}</span>
+                <span className="b-out">{usd(r.out)}</span>
+                <span className={`chip ${sev(r.loss)}`}>{loss(r.loss * 100)}</span>
+              </li>
+            ) : (
+              <li key={i} className="brow is-skel" aria-hidden>
+                <span className="tok-ph sm" />
+                <span className="skel-line" />
+              </li>
+            ),
+          )}
+          {cur && cur.rows.length === 0 && <li className="board-empty">No quotes came back for this list right now.</li>}
+        </ol>
+      )}
     </section>
+  );
+}
+
+export function RefreshIcon() {
+  return (
+    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden>
+      <path
+        d="M16 10a6 6 0 1 1-1.76-4.24M16 3.5v3.5h-3.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

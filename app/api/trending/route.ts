@@ -1,6 +1,6 @@
-import { getTrending } from "@/lib/coingecko";
+import { getStocks, getTrending, type Trending } from "@/lib/coingecko";
 import { quoteToUsdc } from "@/lib/jupiter";
-import { MOCK, mockBoard } from "@/lib/mock";
+import { MOCK, mockBoard, mockStocksBoard } from "@/lib/mock";
 import type { BoardRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -8,8 +8,10 @@ export const maxDuration = 20;
 
 const SIZE_USD = 1000;
 const TTL = 45_000;
-let cached: { t: number; rows: BoardRow[] } | null = null;
-let inflight: Promise<BoardRow[]> | null = null;
+const MIN_REFRESH = 10_000; // a manual refresh can't hit the APIs more often than this
+type Kind = "trending" | "stocks";
+const cached: Partial<Record<Kind, { t: number; rows: BoardRow[] }>> = {};
+const inflight: Partial<Record<Kind, Promise<BoardRow[]>>> = {};
 
 /** Raw token amount worth `usd` at `price`, as an integer string. */
 function rawFor(usd: number, price: number, decimals: number): string {
@@ -18,8 +20,8 @@ function rawFor(usd: number, price: number, decimals: number): string {
   return (BigInt(i + f.padEnd(decimals, "0").slice(0, decimals)) || BigInt(0)).toString();
 }
 
-async function build(): Promise<BoardRow[]> {
-  const trending = (await getTrending()).slice(0, 10);
+async function build(kind: Kind): Promise<BoardRow[]> {
+  const trending: Trending[] = kind === "stocks" ? await getStocks() : (await getTrending()).slice(0, 10);
   const rows = await Promise.all(
     trending.map(async (t) => {
       const out = await quoteToUsdc(t.mint, rawFor(SIZE_USD, t.price, t.decimals));
@@ -41,17 +43,23 @@ async function build(): Promise<BoardRow[]> {
     .slice(0, 6);
 }
 
-export async function GET() {
-  if (MOCK) return Response.json({ size: SIZE_USD, at: Date.now(), rows: mockBoard });
+export async function GET(req: Request) {
+  const params = new URL(req.url).searchParams;
+  const kind: Kind = params.get("kind") === "stocks" ? "stocks" : "trending";
+  const fresh = params.get("fresh") === "1";
+  if (MOCK) return Response.json({ size: SIZE_USD, at: Date.now(), rows: kind === "stocks" ? mockStocksBoard : mockBoard });
   try {
-    if (!cached || Date.now() - cached.t > TTL) {
-      inflight ??= build().finally(() => (inflight = null));
-      const rows = await inflight;
-      cached = { t: Date.now(), rows };
+    const c = cached[kind];
+    const age = c ? Date.now() - c.t : Infinity;
+    if (age > TTL || (fresh && age > MIN_REFRESH)) {
+      inflight[kind] ??= build(kind).finally(() => delete inflight[kind]);
+      const rows = await inflight[kind]!;
+      cached[kind] = { t: Date.now(), rows };
     }
+    const out = cached[kind]!;
     return Response.json(
-      { size: SIZE_USD, at: cached.t, rows: cached.rows },
-      { headers: { "cache-control": "public, s-maxage=30, stale-while-revalidate=60" } },
+      { kind, size: SIZE_USD, at: out.t, rows: out.rows },
+      { headers: { "cache-control": fresh ? "no-store" : "public, s-maxage=30, stale-while-revalidate=60" } },
     );
   } catch (err) {
     return Response.json({ error: err instanceof Error ? err.message : "failed" }, { status: 502 });

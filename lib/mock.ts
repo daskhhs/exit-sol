@@ -40,6 +40,7 @@ export const mockRows: Row[] = [
   mk("JUP", "Jupiter", "#1ec28b", 1_250, 0.81, 42_000_000),
   mk("MOODENG", "Moo Deng", "#8a63d2", 3_100, 0.62, 610_000),
   mk("SOL", "Solana", "#14141a", 0.0106, 72.3, 16_100_000_000),
+  mk("TSLAx", "Tesla xStock", "#cc0000", 12.4, 378.4, 1_100_000),
 ];
 
 const lossBy: Record<string, number | null> = {
@@ -49,6 +50,7 @@ const lossBy: Record<string, number | null> = {
   JUP: 0.002,
   MOODENG: 0.031,
   SOL: 0.0004,
+  TSLAx: 0.011,
 };
 
 export const mockExit = (r: Row): ExitResult => {
@@ -65,6 +67,15 @@ export const mockBoard: BoardRow[] = [
   { mint: "d", symbol: "FWOG", image: icon("F", "#3a8f5c"), liquidity: 410_000, change24h: -12, out: 976, loss: 0.024 },
   { mint: "e", symbol: "POPCAT", image: icon("P", "#e0b23a"), liquidity: 2_900_000, change24h: 4, out: 994, loss: 0.006 },
   { mint: "f", symbol: "JUP", image: icon("J", "#1ec28b"), liquidity: 42_000_000, change24h: 1, out: 998, loss: 0.002 },
+];
+
+export const mockStocksBoard: BoardRow[] = [
+  { mint: "s1", symbol: "MSTRx", image: icon("M", "#f7931a"), liquidity: 210_000, change24h: null, out: 954, loss: 0.046 },
+  { mint: "s2", symbol: "HOODx", image: icon("H", "#00c805"), liquidity: 340_000, change24h: null, out: 968, loss: 0.032 },
+  { mint: "s3", symbol: "AAPLx", image: icon("A", "#555"), liquidity: 820_000, change24h: null, out: 984, loss: 0.016 },
+  { mint: "s4", symbol: "NVDAx", image: icon("N", "#76b900"), liquidity: 1_400_000, change24h: null, out: 991, loss: 0.009 },
+  { mint: "s5", symbol: "TSLAx", image: icon("T", "#cc0000"), liquidity: 1_100_000, change24h: null, out: 993, loss: 0.007 },
+  { mint: "s6", symbol: "SPYx", image: icon("S", "#1f4e9c"), liquidity: 1_900_000, change24h: null, out: 997, loss: 0.003 },
 ];
 
 export const mockDetail = (value: number): Detail => ({

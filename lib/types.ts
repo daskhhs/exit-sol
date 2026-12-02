@@ -48,3 +48,9 @@ export type BoardRow = {
 export const isSolanaAddress = (s: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s.trim());
 export const isSolName = (s: string) => /^[a-z0-9-_]{1,63}\.sol$/i.test(s.trim());
 export const isWalletInput = (s: string) => isSolanaAddress(s) || isSolName(s);
+
+export const isStockName = (name: string) => /xstock/i.test(name);
+const STABLES = new Set(["USDC", "USDT", "PYUSD", "USDS", "USDE", "FDUSD", "EURC", "USDG", "USD1"]);
+export type Category = "token" | "stock" | "stable";
+export const categoryOf = (r: { symbol: string; name: string }): Category =>
+  isStockName(r.name) ? "stock" : STABLES.has(r.symbol.toUpperCase()) ? "stable" : "token";

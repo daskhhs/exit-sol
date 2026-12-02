@@ -169,3 +169,50 @@ export async function getSellStats(pool: string): Promise<SellStats> {
   if (!sells.length) return null;
   return { biggest: sells[sells.length - 1], median: sells[Math.floor(sells.length / 2)], count: sells.length };
 }
+
+/* ── tokenized stocks (xStocks) ──────────────────────────────── */
+
+// Most-held xStocks on Solana. Addresses are discovered through Coingecko
+// pool search and only accepted when the token is named as an official xStock.
+export const STOCK_TICKERS = ["TSLAx", "NVDAx", "SPYx", "AAPLx", "QQQx", "GOOGLx", "MSTRx", "HOODx", "METAx", "AMZNx"];
+
+import { isStockName } from "./types";
+const STOCK_TTL = 6 * 60 * 60 * 1000;
+let stockMints: { t: number; mints: string[] } | null = null;
+
+async function findStockMint(ticker: string): Promise<string | null> {
+  const json = await cg(`/onchain/search/pools?query=${encodeURIComponent(ticker)}&network=solana&include=base_token,quote_token&page=1`);
+  const included: any[] = Array.isArray(json?.included) ? json.included : [];
+  const match = included.find(
+    (i) =>
+      i.type === "token" &&
+      String(i.attributes?.symbol ?? "").toLowerCase() === ticker.toLowerCase() &&
+      isStockName(String(i.attributes?.name ?? "")),
+  );
+  return match?.attributes?.address ?? null;
+}
+
+export async function getStockMints(): Promise<string[]> {
+  if (stockMints && Date.now() - stockMints.t < STOCK_TTL && stockMints.mints.length) return stockMints.mints;
+  const found = await Promise.all(STOCK_TICKERS.map((t) => findStockMint(t).catch(() => null)));
+  const mints = found.filter((m): m is string => !!m);
+  stockMints = { t: Date.now(), mints };
+  return mints;
+}
+
+export async function getStocks(): Promise<Trending[]> {
+  const mints = await getStockMints();
+  const data = await getTokens(mints);
+  return mints
+    .map((m) => data.get(m))
+    .filter((d): d is TokenData => !!d && d.decimals !== null)
+    .map((d) => ({
+      mint: d.mint,
+      symbol: d.symbol,
+      image: d.image,
+      decimals: d.decimals!,
+      price: d.price,
+      liquidity: d.liquidity,
+      change24h: null,
+    }));
+}

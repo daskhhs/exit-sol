@@ -2,19 +2,37 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ticker } from "./Ticker";
-import { Board } from "./Board";
+import { Board, RefreshIcon } from "./Board";
 import { Detail } from "./Detail";
 import { Logo, Pictogram } from "./Logo";
 import { WalletSheet } from "./WalletSheet";
 import { useWallet, isMobile } from "./useWallet";
 import { usd, amount, pct, loss, short } from "@/lib/format";
-import { isWalletInput, type Detail as DetailData, type ExitResult, type Row, type StreamEvent } from "@/lib/types";
+import {
+  categoryOf,
+  isWalletInput,
+  type Category,
+  type Detail as DetailData,
+  type ExitResult,
+  type Row,
+  type StreamEvent,
+} from "@/lib/types";
 
 type Status = "idle" | "loading" | "done" | "error";
 type Sev = "ok" | "warn" | "bad" | "pending";
+type Sort = "worst" | "safest" | "largest";
+const CAT_LABEL: Record<Category, string> = { token: "Tokens", stock: "Stocks", stable: "Stablecoins" };
 
 const DEMO = process.env.NEXT_PUBLIC_DEMO_WALLET || "";
 const severity = (gapPct: number): Sev => (gapPct >= 10 ? "bad" : gapPct >= 2 ? "warn" : "ok");
+
+function ageText(ms: number) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 5) return "just now";
+  if (s < 60) return `${s}s ago`;
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ago`;
+}
 
 export default function Exit() {
   const wallet = useWallet();
@@ -35,6 +53,15 @@ export default function Exit() {
   const [summaryOut, setSummaryOut] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const [heroVal, setHeroVal] = useState(10_000);
+  const [cat, setCat] = useState<"all" | Category>("all");
+  const [sort, setSort] = useState<Sort>("worst");
+  const [pricedAt, setPricedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   const abort = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -87,6 +114,8 @@ export default function Exit() {
     setFinalMs(null);
     setOpen(null);
     setDetails({});
+    setPricedAt(null);
+    setCat("all");
     window.history.replaceState(null, "", `?w=${encodeURIComponent(addr)}`);
     const el = inputRef.current;
     if (el) {
@@ -125,6 +154,7 @@ export default function Exit() {
           else if (ev.type === "error") throw new Error(ev.message);
           else if (ev.type === "done") {
             setFinalMs(performance.now() - t0);
+            setPricedAt(Date.now());
             setStatus("done");
           }
         }
@@ -183,28 +213,34 @@ export default function Exit() {
 
   /* ── derived view ─────────────────────────────────────────── */
   const view = useMemo(() => {
-    const list = rows.map((r) => {
+    const all = rows.map((r) => {
       const e = exits[r.mint];
       const exitValue = e ? e.exitValue : null;
       const gap = exitValue === null ? 0 : Math.max(0, r.chartValue - exitValue);
-      const gapPct = r.chartValue > 0 ? (gap / r.chartValue) * 100 : 0;
-      return { ...r, exit: e, exitValue, gap, gapPct };
+      const gapPct = r.chartValue > 0 ? (gap / r.chartValue) * 100 : e?.method === "none" ? 100 : 0;
+      return { ...r, exit: e, exitValue, gap, gapPct: e?.method === "none" ? 100 : gapPct, cat: categoryOf(r) };
     });
+    // Totals always describe the whole wallet, whatever is filtered below.
+    const chart = all.reduce((s, r) => s + r.chartValue, 0);
+    const exit = all.reduce((s, r) => s + (r.exitValue ?? r.chartValue), 0);
+    const gap = Math.max(0, chart - exit);
+    const resolved = all.filter((r) => r.exit).length;
+    const worst = [...all].filter((r) => r.exit && r.gap > 0).sort((a, b) => b.gap - a.gap)[0] ?? null;
+
+    const counts = all.reduce<Record<Category, number>>((c, r) => ((c[r.cat] += 1), c), { token: 0, stock: 0, stable: 0 });
+    const list = all.filter((r) => cat === "all" || r.cat === cat);
     list.sort((a, b) => {
+      if (sort === "largest") return b.chartValue - a.chartValue;
       if (a.exit && !b.exit) return -1;
       if (!a.exit && b.exit) return 1;
+      if (sort === "safest") return a.gapPct - b.gapPct || b.chartValue - a.chartValue;
       return b.gap - a.gap || b.chartValue - a.chartValue;
     });
-    const chart = list.reduce((s, r) => s + r.chartValue, 0);
-    const exit = list.reduce((s, r) => s + (r.exitValue ?? r.chartValue), 0);
-    const gap = Math.max(0, chart - exit);
-    const resolved = list.filter((r) => r.exit).length;
-    const worst = list.find((r) => r.exit && r.gap > 0) ?? null;
-    return { list, chart, exit, gap, gapPct: chart ? (gap / chart) * 100 : 0, resolved, worst };
-  }, [rows, exits]);
+    return { all, list, chart, exit, gap, gapPct: chart ? (gap / chart) * 100 : 0, resolved, worst, counts };
+  }, [rows, exits, cat, sort]);
 
   const verdict = useMemo(() => {
-    if (status !== "done" || !view.list.length) return null;
+    if (status !== "done" || !view.all.length) return null;
     if (view.gapPct < 1) return "Clean. You could sell everything right now and keep almost all of it.";
     const w = view.worst;
     if (!w) return null;
@@ -215,7 +251,7 @@ export default function Exit() {
       : `${lead} Selling it all at once costs you ${usd(w.gap)}. Open it to see a smarter way out.`;
   }, [status, view]);
 
-  const showSummary = status === "loading" || view.list.length > 0;
+  const showSummary = status === "loading" || view.all.length > 0;
 
   useEffect(() => {
     const el = summaryRef.current;
@@ -407,7 +443,7 @@ export default function Exit() {
                 </span>
                 <span className="sign-loss">
                   {status === "loading"
-                    ? `${view.resolved} of ${view.list.length} priced`
+                    ? `${view.resolved} of ${view.all.length} priced`
                     : view.gap < 0.5
                       ? "Nothing lost to slippage"
                       : `${usd(view.gap)} lost to slippage (${pct(view.gapPct)})`}
@@ -422,17 +458,29 @@ export default function Exit() {
             </p>
           )}
 
-          {(status !== "error" || view.list.length > 0) && (
+          {(status !== "error" || view.all.length > 0) && (
             <div className="meta">
               <button className="meta-wallet" onClick={copyLink} title="Copy a link to this result">
                 {copied ? "Link copied" : short(owner || input)}
               </button>
-              {slot && <span className="meta-slot">Priced at Solana slot {slot.toLocaleString("en-US")}</span>}
-              {status === "done" && view.list.length > 0 && (
-                <button className="share" onClick={share}>
-                  Share result
-                </button>
+              {slot && (
+                <span className="meta-slot">
+                  {pricedAt ? `Priced ${ageText(now - pricedAt)}` : "Pricing"} at Solana slot {slot.toLocaleString("en-US")}
+                </span>
               )}
+              <span className="meta-actions">
+                {status !== "loading" && (owner || input) && (
+                  <button className="refresh-btn" onClick={() => run(owner || input)} title="Get fresh prices">
+                    <RefreshIcon />
+                    Refresh
+                  </button>
+                )}
+                {status === "done" && view.all.length > 0 && (
+                  <button className="share" onClick={share}>
+                    Share result
+                  </button>
+                )}
+              </span>
             </div>
           )}
 
@@ -444,9 +492,40 @@ export default function Exit() {
               </button>
             </div>
           )}
-          {status === "done" && view.list.length === 0 && (
+          {status === "done" && view.all.length === 0 && (
             <div className="notice">
               <p>Nothing to sell in this wallet. It&apos;s empty, or every token is worth less than $0.50.</p>
+            </div>
+          )}
+
+          {view.all.length > 1 && (
+            <div className="list-tools">
+              {(Object.keys(view.counts) as Category[]).filter((c) => view.counts[c] > 0).length > 1 ? (
+                <div className="seg sm" role="tablist" aria-label="Show">
+                  <button role="tab" aria-selected={cat === "all"} className={cat === "all" ? "on" : ""} onClick={() => setCat("all")}>
+                    All <span className="n">{view.all.length}</span>
+                  </button>
+                  {(Object.keys(view.counts) as Category[])
+                    .filter((c) => view.counts[c] > 0)
+                    .map((c) => (
+                      <button key={c} role="tab" aria-selected={cat === c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>
+                        {CAT_LABEL[c]} <span className="n">{view.counts[c]}</span>
+                      </button>
+                    ))}
+                </div>
+              ) : (
+                <span className="list-count">
+                  {view.all.length} tokens
+                </span>
+              )}
+              <label className="sort">
+                <span className="sort-label">Sort</span>
+                <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                  <option value="worst">Biggest loss first</option>
+                  <option value="safest">Safest first</option>
+                  <option value="largest">Largest first</option>
+                </select>
+              </label>
             </div>
           )}
 
@@ -523,13 +602,13 @@ export default function Exit() {
               );
             })}
           </ol>
-          {status === "done" && view.list.length > 1 && !open && (
+          {status === "done" && view.all.length > 1 && !open && (
             <p className="rows-hint">Open any token to see how to sell it with less slippage.</p>
           )}
         </section>
       )}
 
-      {started && view.list.length > 0 && (
+      {started && view.all.length > 0 && (
         <div className={`mini s-${sev} ${summaryOut ? "show" : ""}`} aria-hidden={!summaryOut}>
           <s>{usd(view.chart)}</s>
           <b>{usd(view.exit)}</b>
