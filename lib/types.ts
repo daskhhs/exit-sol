@@ -1,0 +1,30 @@
+export type Row = {
+  mint: string;
+  symbol: string;
+  name: string;
+  image: string | null;
+  amount: number;
+  rawAmount: string;
+  decimals: number;
+  price: number;
+  chartValue: number;
+  liquidity: number | null;
+  volume24h: number | null;
+};
+
+export type ExitMethod = "quote" | "estimate" | "none";
+
+export type ExitResult = {
+  mint: string;
+  exitValue: number;
+  method: ExitMethod;
+};
+
+export type StreamEvent =
+  | { type: "tokens"; rows: Row[]; skipped: number; ms: number }
+  | { type: "exit"; result: ExitResult }
+  | { type: "done"; ms: number }
+  | { type: "error"; message: string };
+
+export const isSolanaAddress = (s: string) =>
+  /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s.trim());
