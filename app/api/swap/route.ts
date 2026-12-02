@@ -1,5 +1,6 @@
 import { buildSwap, quote } from "@/lib/jupiter";
 import { isSolanaAddress } from "@/lib/types";
+import { MOCK, sleep } from "@/lib/mock";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,10 @@ export async function POST(req: Request) {
   const { mint, raw, user } = body as { mint?: string; raw?: string; user?: string };
   if (!mint || !user || !raw || !isSolanaAddress(mint) || !isSolanaAddress(user) || !/^\d+$/.test(raw)) {
     return Response.json({ error: "bad params" }, { status: 400 });
+  }
+  if (MOCK) {
+    await sleep(500);
+    return Response.json({ tx: btoa("mock-transaction"), out: 0 });
   }
   const q = await quote(mint, raw);
   if (!q) return Response.json({ error: "No route to sell this right now." }, { status: 404 });

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usd, loss } from "@/lib/format";
 import type { BoardRow } from "@/lib/types";
 
-const sev = (loss: number) => (loss >= 0.1 ? "bad" : loss >= 0.02 ? "warn" : "ok");
+const sev = (l: number) => (l >= 0.1 ? "bad" : l >= 0.02 ? "warn" : "ok");
 
 export function Board() {
   const [rows, setRows] = useState<BoardRow[] | null>(null);
@@ -44,46 +44,37 @@ export function Board() {
 
   return (
     <section className="board" aria-label="Worst exits right now">
-      <div className="board-head">
-        <div>
-          <h2>Worst exits right now</h2>
-          <p>What {usd(size)} actually sells for on today&apos;s trending Solana tokens.</p>
-        </div>
-        <span className="live">
-          <i /> {ago === null ? "live" : ago < 5 ? "just now" : `${ago}s ago`}
+      <header className="board-head">
+        <h2>Worst exits right now</h2>
+        <span className="live" title="Refreshes every 30 seconds">
+          <i aria-hidden />
+          {ago === null ? "Live" : ago < 5 ? "Just now" : `${ago}s ago`}
         </span>
-      </div>
+      </header>
+      <p className="board-sub">What {usd(size)} of today&apos;s trending Solana tokens actually sells for.</p>
 
       <ol className="board-rows">
-        {(rows ?? Array.from({ length: 5 }, () => null)).map((r, i) =>
+        {(rows ?? Array.from({ length: 6 }, () => null)).map((r, i) =>
           r ? (
-            <li key={r.mint} className={`brow ${sev(r.loss)}`}>
-              <span className="rank">{i + 1}</span>
+            <li key={r.mint} className="brow">
               {r.image ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={r.image} alt="" width={28} height={28} loading="lazy" />
+                <img src={r.image} alt="" width={30} height={30} loading="lazy" />
               ) : (
-                <span className="ph sm">{r.symbol.slice(0, 1)}</span>
+                <span className="tok-ph sm">{r.symbol.slice(0, 1)}</span>
               )}
-              <span className="bsym">
-                <b>{r.symbol}</b>
-                <small>liq {r.liquidity ? usd(r.liquidity, true) : "?"}</small>
-              </span>
-              <span className="bout">
-                <s>{usd(size)}</s> {usd(r.out)}
-              </span>
-              <span className="bloss">{loss(r.loss * 100)}</span>
+              <span className="b-sym">{r.symbol}</span>
+              <span className="b-out">{usd(r.out)}</span>
+              <span className={`chip ${sev(r.loss)}`}>{loss(r.loss * 100)}</span>
             </li>
           ) : (
-            <li key={i} className="brow skel">
-              <span className="rank">{i + 1}</span>
-              <span className="ph sm" />
-              <span className="bar-skel" />
+            <li key={i} className="brow is-skel" aria-hidden>
+              <span className="tok-ph sm" />
+              <span className="skel-line" />
             </li>
           ),
         )}
       </ol>
-      <p className="board-foot">Trending pools from Coingecko · sell quotes from Jupiter · refreshes every 30s</p>
     </section>
   );
 }

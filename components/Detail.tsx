@@ -1,13 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { usd, pct, loss } from "@/lib/format";
+import { usd, pct } from "@/lib/format";
 import type { Detail as DetailData, Row } from "@/lib/types";
 import type { WalletApi } from "./useWallet";
+import { ExitCurve, type CurvePoint, type CurveMark } from "./ExitCurve";
 
-type Choice = { key: string; label: string; pct: number; out: number | null; loss: number | null };
-
-const sevOf = (loss: number | null) => (loss === null ? "bad" : loss >= 0.1 ? "bad" : loss >= 0.02 ? "warn" : "ok");
+type Way = {
+  key: "all" | "parts" | "safe";
+  title: string;
+  value: number;
+  line: string;
+  good: string | null;
+  sellPct: number;
+  sellOut: number;
+  button: string;
+};
 
 function rawPart(raw: string, p: number) {
   return ((BigInt(raw) * BigInt(Math.round(p * 10_000))) / BigInt(1_000_000)).toString();
@@ -29,29 +37,77 @@ export function Detail({
   onSold: () => void;
 }) {
   const smart = data?.smart ?? null;
+  const bag = row.chartValue;
 
-  const choices: Choice[] = useMemo(() => {
+  const ways: Way[] = useMemo(() => {
     if (!smart) return [];
-    const list: Choice[] = [];
-    if (smart.clean && smart.clean.pct < 100) {
-      list.push({ key: "clean", label: "Clean size", pct: smart.clean.pct, out: smart.clean.out, loss: 0.01 });
+    const all = smart.ladder.find((s) => s.pct === 100);
+    const list: Way[] = [];
+    if (all?.out != null) {
+      const lost = Math.max(0, bag - all.out);
+      list.push({
+        key: "all",
+        title: "All at once",
+        value: all.out,
+        line: lost < bag * 0.005 ? "Barely any slippage. Selling it all is fine." : `You lose ${usd(lost)} to slippage.`,
+        good: null,
+        sellPct: 100,
+        sellOut: all.out,
+        button: `Sell all for about ${usd(all.out)}`,
+      });
     }
-    for (const s of smart.ladder) {
-      if (s.pct === 10) continue;
-      list.push({ key: String(s.pct), label: s.pct === 100 ? "All" : `${s.pct}%`, pct: s.pct, out: s.out, loss: s.loss });
+    if (smart.split && smart.split.extra > Math.max(1, bag * 0.005)) {
+      const part = smart.split.total / smart.split.parts;
+      list.push({
+        key: "parts",
+        title: `In ${smart.split.parts} parts`,
+        value: smart.split.total,
+        line: "Sell a quarter, wait for the pool to refill, repeat.",
+        good: `${usd(smart.split.extra)} more`,
+        sellPct: 100 / smart.split.parts,
+        sellOut: part,
+        button: `Sell the first quarter for about ${usd(part)}`,
+      });
+    }
+    if (smart.clean && smart.clean.pct < 99) {
+      const size = (bag * smart.clean.pct) / 100;
+      list.push({
+        key: "safe",
+        title: "Only the safe amount",
+        value: smart.clean.out,
+        line: `Sells ${usd(size)} of it with under 1% loss. Keep the rest.`,
+        good: null,
+        sellPct: smart.clean.pct,
+        sellOut: smart.clean.out,
+        button: `Sell ${usd(size)} for about ${usd(smart.clean.out)}`,
+      });
     }
     return list;
-  }, [smart]);
+  }, [smart, bag]);
 
-  const [pick, setPick] = useState<string>("");
+  const [pick, setPick] = useState<Way["key"] | "">("");
   useEffect(() => {
-    if (choices.length && !choices.find((c) => c.key === pick)) setPick(choices[0].key);
-  }, [choices, pick]);
-  const chosen = choices.find((c) => c.key === pick) ?? null;
+    if (!ways.length || ways.find((w) => w.key === pick)) return;
+    setPick((ways.find((w) => w.key === "parts") ?? ways.find((w) => w.key === "safe") ?? ways[0]).key);
+  }, [ways, pick]);
+  const chosen = ways.find((w) => w.key === pick) ?? null;
 
-  const [sell, setSell] = useState<{ state: "idle" | "building" | "signing" | "sent" | "error"; msg?: string; sig?: string }>({
-    state: "idle",
-  });
+  const curve = useMemo(() => {
+    if (!smart) return null;
+    const pts: CurvePoint[] = [{ x: 0, keep: 100 }];
+    for (const s of smart.ladder) if (s.loss !== null) pts.push({ x: s.pct, keep: 100 * (1 - s.loss) });
+    const c = smart.clean;
+    if (c && c.pct > 0.5 && c.pct < 99 && !pts.some((p) => Math.abs(p.x - c.pct) < 1)) pts.push({ x: c.pct, keep: 99 });
+    if (pts.length < 3) return null;
+    const marks: CurveMark[] = ways.map((w) => ({ key: w.key, x: w.sellPct, label: w.title }));
+    return { pts, marks };
+  }, [smart, ways]);
+
+  const [sell, setSell] = useState<{
+    state: "idle" | "building" | "signing" | "sent" | "error";
+    msg?: string;
+    sig?: string;
+  }>({ state: "idle" });
 
   const isOwner = wallet.address === owner;
 
@@ -63,151 +119,182 @@ export function Detail({
       const res = await fetch("/api/swap", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mint: row.mint, raw: rawPart(row.rawAmount, chosen.pct), user: wallet.address }),
+        body: JSON.stringify({ mint: row.mint, raw: rawPart(row.rawAmount, chosen.sellPct), user: wallet.address }),
       });
       const j = await res.json();
-      if (!res.ok) throw new Error(j.error || "Couldn't build the sell");
+      if (!res.ok) throw new Error(j.error || "Couldn't build the sell.");
       setSell({ state: "signing" });
       const sig = await wallet.signAndSend(j.tx);
       setSell({ state: "sent", sig });
-      setTimeout(onSold, 5000);
+      setTimeout(onSold, 6000);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Cancelled";
-      setSell({ state: "error", msg: /reject|cancel|denied/i.test(msg) ? "You cancelled it." : msg });
+      setSell({ state: "error", msg: /reject|cancel|denied/i.test(msg) ? "You cancelled the sell. Nothing moved." : msg });
     }
   }
 
   if (data === undefined) {
     return (
-      <div className="detail loading">
-        <span className="shimmer">Quoting sell sizes, reading pools and trades…</span>
+      <div className="detail is-loading" aria-busy="true">
+        <div className="skel-block tall" />
+        <div className="skel-ways">
+          <span className="skel-block" />
+          <span className="skel-block" />
+          <span className="skel-block" />
+        </div>
+        <p className="dnote">Quoting different sell sizes and reading {row.symbol}&apos;s pools…</p>
       </div>
     );
   }
 
-  const bag = row.chartValue;
-  const sells = data?.sells;
+  const sells = data?.sells ?? null;
+  const liq = row.liquidity ?? null;
   const mult = sells?.biggest ? bag / sells.biggest : null;
+  const scale = Math.max(bag, sells?.biggest ?? 0, liq ?? 0) || 1;
+
+  if (!smart && !sells && !data?.pools?.length) {
+    return (
+      <div className="detail">
+        <p className="dnote">There&apos;s no route to sell {row.symbol} right now. No pool has buyers on the other side.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="detail">
-      {/* 1. The fix */}
-      {smart && (
-        <div className="dblock">
-          <h4>Smarter exit</h4>
-          <ul className="facts">
-            {smart.clean && (
-              <li>
-                {smart.clean.pct >= 100 ? (
-                  <>
-                    <b>All of it</b> sells with under 1% slippage. Clean.
-                  </>
-                ) : (
-                  <>
-                    Up to <b>{usd(bag * (smart.clean.pct / 100))}</b>
-                    <span className="dim"> ({pct(smart.clean.pct)} of your bag)</span> sells with under 1% slippage.
-                  </>
-                )}
-              </li>
-            )}
-            {smart.split && smart.split.extra > Math.max(1, bag * 0.005) && (
-              <li>
-                Selling in {smart.split.parts} parts keeps about <b className="ok">{usd(smart.split.extra)}</b> more
-                <span className="dim"> if the pool refills between sells.</span>
-              </li>
-            )}
-          </ul>
-        </div>
+      {curve && (
+        <section className="dsec">
+          <h4 className="dh">The more you sell at once, the more you lose</h4>
+          <ExitCurve
+            points={curve.pts}
+            marks={curve.marks}
+            selected={pick}
+            onPick={(k) => setPick(k as Way["key"])}
+            bagUsd={bag}
+          />
+        </section>
       )}
 
-      {/* 2. What if */}
-      {choices.length > 0 && (
-        <div className="dblock">
-          <h4>What if you sold…</h4>
-          <div className="chips" role="radiogroup">
-            {choices.map((c) => (
+      {ways.length > 0 && (
+        <section className="dsec">
+          <h4 className="dh">{ways.length > 1 ? "Ways out" : "Your way out"}</h4>
+          {ways.length === 1 && ways[0].key === "all" && <p className="dnote">This one sells cleanly. No need to split it up.</p>}
+          <div className={`ways n${ways.length}`} role="radiogroup" aria-label="Ways to sell">
+            {ways.map((w) => (
               <button
-                key={c.key}
+                key={w.key}
                 role="radio"
-                aria-checked={c.key === pick}
-                className={`chip ${c.key === pick ? "on" : ""}`}
-                onClick={() => setPick(c.key)}
+                aria-checked={w.key === pick}
+                className={`way ${w.key === pick ? "on" : ""}`}
+                onClick={() => setPick(w.key)}
               >
-                {c.label}
+                <span className="way-title">
+                  <i className="radio" aria-hidden />
+                  {w.title}
+                </span>
+                <span className="way-value">{usd(w.value)}</span>
+                {w.good && <span className="way-good">{w.good} than all at once</span>}
+                <span className="way-line">{w.line}</span>
               </button>
             ))}
           </div>
-          {chosen && (
-            <div className={`whatif ${sevOf(chosen.loss)}`}>
-              <span>
-                <s>{usd(bag * (chosen.pct / 100))}</s> → <b>{chosen.out === null ? "no route" : usd(chosen.out)}</b>
-              </span>
-              <span className="wl">{chosen.loss === null ? "" : chosen.key === "clean" ? "under 1%" : loss(chosen.loss * 100)}</span>
-            </div>
-          )}
 
           <div className="sell">
             {sell.state === "sent" ? (
-              <a className="btn ok" href={`https://solscan.io/tx/${sell.sig}`} target="_blank" rel="noreferrer">
-                Sent ✓ View on Solscan ↗
+              <a className="btn btn-done" href={`https://solscan.io/tx/${sell.sig}`} target="_blank" rel="noreferrer">
+                Sold. View it on Solscan
               </a>
             ) : wallet.address && !isOwner ? (
-              <p className="dim small">The connected wallet isn&apos;t the one you&apos;re viewing, so selling is off.</p>
+              <p className="dnote">You&apos;re connected as a different wallet, so you can&apos;t sell from this one.</p>
             ) : (
               <button
                 className="btn"
-                disabled={!chosen || chosen.out === null || sell.state === "building" || sell.state === "signing"}
+                disabled={!chosen || sell.state === "building" || sell.state === "signing"}
                 onClick={doSell}
               >
                 {!wallet.address
-                  ? "Connect wallet to sell"
+                  ? "Connect a wallet to sell"
                   : sell.state === "building"
                     ? "Getting a fresh quote…"
                     : sell.state === "signing"
-                      ? "Confirm in your wallet…"
-                      : `Sell ${chosen?.label === "All" ? "all" : chosen?.label.toLowerCase()} for ~${chosen?.out ? usd(chosen.out) : "—"}`}
+                      ? "Approve it in your wallet…"
+                      : chosen?.button}
               </button>
             )}
-            {sell.state === "error" && <p className="err small">{sell.msg}</p>}
-            {sell.state === "idle" && wallet.address && isOwner && (
-              <p className="dim small">Routed through Jupiter into USDC. You sign in your wallet, nothing moves without you.</p>
+            {sell.state === "error" && <p className="dnote t-bad">{sell.msg}</p>}
+            {wallet.address && isOwner && sell.state === "idle" && (
+              <p className="dnote">Sells into USDC through Jupiter. Your wallet asks you to approve it first.</p>
             )}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* 3. Context */}
-      {sells && (
-        <div className="dblock">
-          <h4>Your size vs. the market</h4>
-          <p className="facts-p">
-            Biggest sell in the top pool, last 24h: <b>{usd(sells.biggest)}</b>. Typical sell: {usd(sells.median)}.
-            {mult !== null && mult >= 1.5 && (
-              <>
-                {" "}
-                Dumping your whole bag is <b className="bad">{mult >= 10 ? Math.round(mult) : mult.toFixed(1)}×</b> the biggest one.
-              </>
+      {(sells || liq) && (
+        <section className="dsec">
+          <h4 className="dh">Is the market big enough?</h4>
+          <div className="bars">
+            <div className="bar-row">
+              <span className="bar-name">Your {row.symbol}</span>
+              <span className="bar-track">
+                <span className="bar-fill b-you" style={{ width: `${(bag / scale) * 100}%` }} />
+              </span>
+              <span className="bar-val">{usd(bag, true)}</span>
+            </div>
+            {sells && (
+              <div className="bar-row">
+                <span className="bar-name">Biggest sell today</span>
+                <span className="bar-track">
+                  <span className="bar-fill b-sell" style={{ width: `${Math.max(1, (sells.biggest / scale) * 100)}%` }} />
+                </span>
+                <span className="bar-val">{usd(sells.biggest, true)}</span>
+              </div>
             )}
-          </p>
-        </div>
+            {liq && (
+              <div className="bar-row">
+                <span className="bar-name">All liquidity</span>
+                <span className="bar-track">
+                  <span className="bar-fill b-liq" style={{ width: `${(liq / scale) * 100}%` }} />
+                </span>
+                <span className="bar-val">{usd(liq, true)}</span>
+              </div>
+            )}
+          </div>
+          {mult !== null && (
+            <p className="dnote">
+              {mult >= 1.5 ? (
+                <>
+                  Your bag is <b className="t-bad">{mult >= 10 ? Math.round(mult) : mult.toFixed(1)}×</b> the biggest sell
+                  anyone made in the last 24 hours. That&apos;s why it slips.
+                </>
+              ) : (
+                <>A sell your size is normal here. Typical sells run around {usd(sells!.median)}.</>
+              )}
+            </p>
+          )}
+        </section>
       )}
 
       {data?.pools && data.pools.length > 0 && (
-        <div className="dblock">
-          <h4>Where it trades</h4>
+        <section className="dsec">
+          <h4 className="dh">Where it trades</h4>
           <ul className="pools">
             {data.pools.map((p) => (
               <li key={p.address}>
-                <span className="pdex">{p.dex}</span>
-                <span className="pname">{p.name}</span>
-                <span className="pliq">{p.liquidity ? usd(p.liquidity, true) : "?"}</span>
+                <span className="pool-dex">{p.dex}</span>
+                <span className="pool-pair">{p.name}</span>
+                <span className="pool-liq">{p.liquidity ? usd(p.liquidity, true) : "?"}</span>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
 
-      {!smart && !sells && !data?.pools?.length && <p className="dim small">Not enough market data for this one.</p>}
+      {smart?.clean && smart.clean.pct < 99 && (
+        <p className="dfoot">
+          The safe amount is the most you can sell in one go while losing under 1%. Right now that&apos;s{" "}
+          {pct(smart.clean.pct)} of your {row.symbol}.
+        </p>
+      )}
     </div>
   );
 }
