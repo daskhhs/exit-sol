@@ -1,23 +1,30 @@
 const JUP = process.env.JUPITER_API_URL || "https://lite-api.jup.ag/swap/v1";
 
 export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const SLIPPAGE_BPS = 100;
 
-/** Real executable sell quote: how many USDC you'd get for the whole bag, right now. */
-export async function quoteToUsdc(mint: string, rawAmount: string): Promise<number | null> {
+const headers = (): Record<string, string> => {
+  const h: Record<string, string> = { accept: "application/json" };
+  if (process.env.JUPITER_API_KEY) h["x-api-key"] = process.env.JUPITER_API_KEY;
+  return h;
+};
+
+export type Quote = { out: number; resp: any };
+
+/** Real executable sell quote into USDC. */
+export async function quote(mint: string, rawAmount: string): Promise<Quote | null> {
+  if (!/^\d+$/.test(rawAmount) || rawAmount === "0") return null;
   const url =
     `${JUP}/quote?inputMint=${mint}&outputMint=${USDC}` +
-    `&amount=${rawAmount}&slippageBps=50&restrictIntermediateTokens=true`;
-  const headers: Record<string, string> = { accept: "application/json" };
-  if (process.env.JUPITER_API_KEY) headers["x-api-key"] = process.env.JUPITER_API_KEY;
-
+    `&amount=${rawAmount}&slippageBps=${SLIPPAGE_BPS}&restrictIntermediateTokens=true`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 6000);
   try {
-    const res = await fetch(url, { headers, cache: "no-store", signal: ctrl.signal });
+    const res = await fetch(url, { headers: headers(), cache: "no-store", signal: ctrl.signal });
     if (!res.ok) return null;
     const json = await res.json();
     if (!json?.outAmount) return null;
-    return Number(json.outAmount) / 1e6;
+    return { out: Number(json.outAmount) / 1e6, resp: json };
   } catch {
     return null;
   } finally {
@@ -25,10 +32,31 @@ export async function quoteToUsdc(mint: string, rawAmount: string): Promise<numb
   }
 }
 
-/**
- * Fallback when no quote comes back: constant-product estimate against the
- * token's total pool reserves (half of the reserve sits on each side).
- */
+export async function quoteToUsdc(mint: string, rawAmount: string): Promise<number | null> {
+  return (await quote(mint, rawAmount))?.out ?? null;
+}
+
+/** Unsigned swap transaction (base64) for the user's wallet to sign. */
+export async function buildSwap(quoteResponse: any, userPublicKey: string): Promise<string | null> {
+  const res = await fetch(`${JUP}/swap`, {
+    method: "POST",
+    headers: { ...headers(), "content-type": "application/json" },
+    body: JSON.stringify({
+      quoteResponse,
+      userPublicKey,
+      dynamicComputeUnitLimit: true,
+      prioritizationFeeLamports: {
+        priorityLevelWithMaxLamports: { maxLamports: 1_000_000, priorityLevel: "high" },
+      },
+    }),
+    cache: "no-store",
+  });
+  if (!res.ok) return null;
+  const json = await res.json();
+  return typeof json?.swapTransaction === "string" ? json.swapTransaction : null;
+}
+
+/** Fallback when no route comes back: constant-product estimate against pool reserves. */
 export function estimateExit(chartValue: number, liquidity: number): number {
   const side = liquidity / 2;
   if (side <= 0) return 0;

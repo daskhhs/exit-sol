@@ -9,11 +9,13 @@ export function usd(n: number, compact = false): string {
       maximumFractionDigits: 1,
     }).format(n);
   }
+  // Whole dollars from $10 up, cents below, extra precision under $1.
+  const digits = abs >= 10 ? 0 : abs >= 1 ? 2 : 4;
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
-    minimumFractionDigits: abs < 1 ? 2 : abs >= 1000 ? 0 : 2,
-    maximumFractionDigits: abs < 1 ? 4 : abs >= 1000 ? 0 : 2,
+    minimumFractionDigits: abs >= 10 ? 0 : 2,
+    maximumFractionDigits: digits,
   }).format(n);
 }
 
@@ -29,6 +31,12 @@ export function pct(n: number): string {
   if (!Number.isFinite(n)) return "0%";
   const v = Math.abs(n);
   return (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + "%";
+}
+
+/** Loss as a signed percent: "−16%", or "0%" when it rounds to nothing. */
+export function loss(n: number): string {
+  if (!Number.isFinite(n) || Math.abs(n) < 0.05) return "0%";
+  return "−" + pct(n);
 }
 
 export const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;

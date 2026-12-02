@@ -1,3 +1,6 @@
+import type { PoolInfo, SellStats } from "./coingecko";
+import type { Smart } from "./smart";
+
 export type Row = {
   mint: string;
   symbol: string;
@@ -21,10 +24,27 @@ export type ExitResult = {
 };
 
 export type StreamEvent =
-  | { type: "tokens"; rows: Row[]; skipped: number; ms: number }
+  | { type: "tokens"; wallet: string; slot: number | null; rows: Row[]; skipped: number; ms: number }
   | { type: "exit"; result: ExitResult }
   | { type: "done"; ms: number }
   | { type: "error"; message: string };
 
-export const isSolanaAddress = (s: string) =>
-  /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s.trim());
+export type Detail = {
+  smart: Smart | null;
+  pools: PoolInfo[];
+  sells: SellStats;
+};
+
+export type BoardRow = {
+  mint: string;
+  symbol: string;
+  image: string | null;
+  liquidity: number | null;
+  change24h: number | null;
+  out: number;
+  loss: number;
+};
+
+export const isSolanaAddress = (s: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s.trim());
+export const isSolName = (s: string) => /^[a-z0-9-_]{1,63}\.sol$/i.test(s.trim());
+export const isWalletInput = (s: string) => isSolanaAddress(s) || isSolName(s);

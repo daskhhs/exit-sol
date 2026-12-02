@@ -1,0 +1,90 @@
+/**
+ * Offline fixtures for UI work and screenshots. Only active when EXIT_MOCK=1.
+ * Never set this in production.
+ */
+import type { BoardRow, Detail, ExitResult, Row } from "./types";
+
+export const MOCK = process.env.EXIT_MOCK === "1";
+
+const icon = (letter: string, bg: string) =>
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><circle cx='18' cy='18' r='18' fill='${bg}'/><text x='18' y='23.5' font-family='Arial' font-weight='700' font-size='15' text-anchor='middle' fill='white'>${letter}</text></svg>`,
+  );
+
+const mk = (
+  symbol: string,
+  name: string,
+  bg: string,
+  amount: number,
+  price: number,
+  liquidity: number,
+): Row => ({
+  mint: `${symbol}Mint1111111111111111111111111111111`.replace(/[0OIl]/g, "x").slice(0, 44),
+  symbol,
+  name,
+  image: icon(symbol[0], bg),
+  amount,
+  rawAmount: String(Math.round(amount * 1e6)),
+  decimals: 6,
+  price,
+  chartValue: amount * price,
+  liquidity,
+  volume24h: liquidity * 0.8,
+});
+
+export const mockRows: Row[] = [
+  mk("WARREN", "Warren Buffett", "#c9a227", 419_900, 0.0857, 81_300),
+  mk("USDC", "USD Coin", "#2775ca", 18_138, 1, 314_300_000),
+  mk("BONKERS", "Bonkers", "#e85d2a", 2_400_000, 0.0021, 9_800),
+  mk("JUP", "Jupiter", "#1ec28b", 1_250, 0.81, 42_000_000),
+  mk("MOODENG", "Moo Deng", "#8a63d2", 3_100, 0.62, 610_000),
+  mk("SOL", "Solana", "#14141a", 0.0106, 72.3, 16_100_000_000),
+];
+
+const lossBy: Record<string, number | null> = {
+  WARREN: 0.163,
+  USDC: 0,
+  BONKERS: null,
+  JUP: 0.002,
+  MOODENG: 0.031,
+  SOL: 0.0004,
+};
+
+export const mockExit = (r: Row): ExitResult => {
+  const l = lossBy[r.symbol];
+  if (l === null) return { mint: r.mint, exitValue: 0, method: "none" };
+  if (r.symbol === "MOODENG") return { mint: r.mint, exitValue: r.chartValue * (1 - l), method: "estimate" };
+  return { mint: r.mint, exitValue: r.chartValue * (1 - (l ?? 0)), method: "quote" };
+};
+
+export const mockBoard: BoardRow[] = [
+  { mint: "a", symbol: "GIGACHAD", image: icon("G", "#444c4c"), liquidity: 38_000, change24h: 140, out: 742, loss: 0.258 },
+  { mint: "b", symbol: "PNUT2", image: icon("P", "#b0743c"), liquidity: 61_000, change24h: 82, out: 861, loss: 0.139 },
+  { mint: "c", symbol: "CATWIFHAT", image: icon("C", "#d14d72"), liquidity: 120_000, change24h: 33, out: 931, loss: 0.069 },
+  { mint: "d", symbol: "FWOG", image: icon("F", "#3a8f5c"), liquidity: 410_000, change24h: -12, out: 976, loss: 0.024 },
+  { mint: "e", symbol: "POPCAT", image: icon("P", "#e0b23a"), liquidity: 2_900_000, change24h: 4, out: 994, loss: 0.006 },
+  { mint: "f", symbol: "JUP", image: icon("J", "#1ec28b"), liquidity: 42_000_000, change24h: 1, out: 998, loss: 0.002 },
+];
+
+export const mockDetail = (value: number): Detail => ({
+  smart: {
+    fair: value,
+    ladder: [
+      { pct: 10, amountUsd: value * 0.1, out: value * 0.1 * 0.988, loss: 0.012 },
+      { pct: 25, amountUsd: value * 0.25, out: value * 0.25 * 0.962, loss: 0.038 },
+      { pct: 50, amountUsd: value * 0.5, out: value * 0.5 * 0.921, loss: 0.079 },
+      { pct: 100, amountUsd: value, out: value * 0.837, loss: 0.163 },
+    ],
+    clean: { pct: 8.4, out: value * 0.084 * 0.99 },
+    split: { parts: 4, total: value * 0.962, full: value * 0.837, extra: value * 0.125 },
+  },
+  pools: [
+    { address: "p1", name: "WARREN / SOL", dex: "Raydium", liquidity: 64_200, volume24h: 210_000 },
+    { address: "p2", name: "WARREN / USDC", dex: "Meteora", liquidity: 12_900, volume24h: 41_000 },
+    { address: "p3", name: "WARREN / SOL", dex: "Orca", liquidity: 4_200, volume24h: 9_000 },
+  ],
+  sells: { biggest: 2_140, median: 86, count: 214 },
+});
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -46,6 +46,22 @@ const byProgram = (owner: string, programId: string) =>
     { encoding: "jsonParsed", commitment: "confirmed" },
   ]);
 
+export const getSlot = () => rpc<number>("getSlot", [{ commitment: "confirmed" }]);
+
+/** Resolve a .sol name to its owner wallet via the Bonfida SNS proxy. */
+export async function resolveSol(name: string): Promise<string | null> {
+  const clean = name.trim().toLowerCase().replace(/\.sol$/, "");
+  if (!/^[a-z0-9-_]{1,63}$/.test(clean)) return null;
+  try {
+    const res = await fetch(`https://sns-sdk-proxy.bonfida.workers.dev/resolve/${clean}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json?.s === "ok" && typeof json.result === "string" ? json.result : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Every fungible balance in the wallet, native SOL folded in as wSOL. */
 export async function getHoldings(owner: string): Promise<Holding[]> {
   const [sol, classic, t22] = await Promise.all([

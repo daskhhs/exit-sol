@@ -1,7 +1,8 @@
-import { getHoldings } from "@/lib/solana";
+import { getHoldings, getSlot, resolveSol } from "@/lib/solana";
 import { getTokens } from "@/lib/coingecko";
 import { quoteToUsdc, estimateExit, USDC } from "@/lib/jupiter";
-import { isSolanaAddress, type ExitResult, type Row, type StreamEvent } from "@/lib/types";
+import { MOCK, mockRows, mockExit, sleep } from "@/lib/mock";
+import { isSolName, isSolanaAddress, type ExitResult, type Row, type StreamEvent } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -19,9 +20,16 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
 }
 
 export async function GET(req: Request) {
-  const wallet = new URL(req.url).searchParams.get("wallet")?.trim() ?? "";
+  const input = new URL(req.url).searchParams.get("wallet")?.trim() ?? "";
+  let wallet = input;
+  if (isSolName(input) && !MOCK) {
+    const resolved = await resolveSol(input);
+    if (!resolved) return Response.json({ error: `Couldn't find ${input}.` }, { status: 404 });
+    wallet = resolved;
+  }
+  if (isSolName(input) && MOCK) wallet = "2NA3p8Dvo8qWzYyJ7rwTaVZD66EH2eq2NSyFCSbhHW";
   if (!isSolanaAddress(wallet)) {
-    return Response.json({ error: "That doesn't look like a Solana address." }, { status: 400 });
+    return Response.json({ error: "That isn't a Solana address or .sol name." }, { status: 400 });
   }
 
   const t0 = performance.now();
@@ -30,8 +38,32 @@ export async function GET(req: Request) {
   const stream = new ReadableStream({
     async start(controller) {
       const send = (e: StreamEvent) => controller.enqueue(enc.encode(JSON.stringify(e) + "\n"));
+      if (MOCK && wallet.startsWith("Err")) {
+        await sleep(400);
+        send({ type: "error", message: "Solana RPC is rate limiting us. Give it a second." });
+        controller.close();
+        return;
+      }
+      if (MOCK && wallet.startsWith("Empty")) {
+        await sleep(300);
+        send({ type: "tokens", wallet, slot: 312_480_117, rows: [], skipped: 0, ms: 300 });
+        send({ type: "done", ms: 300 });
+        controller.close();
+        return;
+      }
+      if (MOCK) {
+        await sleep(280);
+        send({ type: "tokens", wallet, slot: 312_480_117, rows: mockRows, skipped: 3, ms: 280 });
+        for (const r of mockRows) {
+          await sleep(120 + Math.random() * 160);
+          send({ type: "exit", result: mockExit(r) });
+        }
+        send({ type: "done", ms: Math.round(performance.now() - t0) });
+        controller.close();
+        return;
+      }
       try {
-        const holdings = await getHoldings(wallet);
+        const [holdings, slot] = await Promise.all([getHoldings(wallet), getSlot().catch(() => null)]);
         const data = await getTokens(holdings.map((h) => h.mint));
 
         const rows: Row[] = holdings
@@ -58,6 +90,8 @@ export async function GET(req: Request) {
 
         send({
           type: "tokens",
+          wallet,
+          slot,
           rows,
           skipped: holdings.length - rows.length,
           ms: Math.round(performance.now() - t0),
