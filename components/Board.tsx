@@ -17,20 +17,22 @@ export function Board() {
   const [data, setData] = useState<Partial<Record<Kind, { rows: BoardRow[]; at: number }>>>({});
   const [size, setSize] = useState(1000);
   const [busy, setBusy] = useState(false);
+  const [fetchedAt, setFetchedAt] = useState<number | null>(null);
   const [failed, setFailed] = useState<Partial<Record<Kind, boolean>>>({});
   const [now, setNow] = useState(Date.now());
   const kindRef = useRef(kind);
   kindRef.current = kind;
 
-  const load = useCallback(async (k: Kind, fresh = false) => {
+  const load = useCallback(async (k: Kind) => {
     setBusy(true);
     try {
-      const res = await fetch(`/api/trending?kind=${k}${fresh ? "&fresh=1" : ""}`, fresh ? { cache: "no-store" } : undefined);
+      const res = await fetch(`/api/trending?kind=${k}`);
       const j = await res.json();
       if (!res.ok || !Array.isArray(j.rows)) throw new Error();
       setData((d) => ({ ...d, [k]: { rows: j.rows, at: j.at } }));
       setSize(j.size);
       setFailed((f) => ({ ...f, [k]: false }));
+      setFetchedAt(Date.now());
     } catch {
       setFailed((f) => ({ ...f, [k]: true }));
     } finally {
@@ -42,7 +44,7 @@ export function Board() {
   useEffect(() => {
     load("trending");
     const poll = setInterval(() => load(kindRef.current), 30_000);
-    const tick = setInterval(() => setNow(Date.now()), 1000);
+    const tick = setInterval(() => setNow(Date.now()), 250);
     return () => {
       clearInterval(poll);
       clearInterval(tick);
@@ -62,20 +64,11 @@ export function Board() {
     <section className="board" aria-label="Worst exits right now">
       <header className="board-head">
         <h2>Worst exits right now</h2>
-        <div className="board-tools">
-          <span className="live" title="Updates every 30 seconds">
-            <i aria-hidden />
+        <div className="board-tools" title="Prices update on their own every 30 seconds">
+          <span className="live">
             {ago === null ? "Live" : ago < 5 ? "Just now" : ago < 60 ? `${ago}s ago` : `${Math.floor(ago / 60)}m ago`}
           </span>
-          <button
-            className={`refresh ${busy ? "is-busy" : ""}`}
-            onClick={() => load(kind, true)}
-            aria-label="Refresh prices"
-            title="Refresh prices"
-            disabled={busy}
-          >
-            <RefreshIcon />
-          </button>
+          <LiveRing progress={fetchedAt ? Math.min(1, (now - fetchedAt) / 30_000) : 0} busy={busy} />
         </div>
       </header>
 
@@ -116,6 +109,29 @@ export function Board() {
         </ol>
       )}
     </section>
+  );
+}
+
+/** Fills over 30s, then the board refreshes and it starts again. */
+function LiveRing({ progress, busy }: { progress: number; busy: boolean }) {
+  const r = 7;
+  const c = 2 * Math.PI * r;
+  return (
+    <span className={`live-ring ${busy ? "is-busy" : ""}`} role="img" aria-label="Updates every 30 seconds">
+      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden>
+        <circle cx="10" cy="10" r={r} className="lr-track" />
+        <circle
+          cx="10"
+          cy="10"
+          r={r}
+          className="lr-fill"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - progress)}
+          transform="rotate(-90 10 10)"
+        />
+        <circle cx="10" cy="10" r="2.2" className="lr-dot" />
+      </svg>
+    </span>
   );
 }
 

@@ -342,14 +342,7 @@ s {
   color: var(--dim);
   white-space: nowrap;
 }
-.live i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--green-text);
-  margin-top: -2px;
-  animation: blink 2s infinite;
-}
+
 @keyframes blink {
   50% {
     opacity: 0.3;
@@ -358,27 +351,41 @@ s {
 .board-tools {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
-.refresh {
+.live-ring {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  color: var(--muted);
-  transition: background 0.15s, color 0.15s;
+  width: 24px;
+  height: 24px;
 }
-.refresh:hover:not(:disabled) {
-  background: var(--surface-2);
-  color: var(--text);
+.live-ring .lr-track {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 2.2;
 }
-.refresh.is-busy svg {
-  animation: spin 0.8s linear infinite;
+.live-ring .lr-fill {
+  fill: none;
+  stroke: var(--green-text);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.25s linear;
 }
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
+.live-ring .lr-dot {
+  fill: var(--green-text);
+  animation: blink 2s infinite;
+}
+/* the moment new prices land: ring snaps back, dot pulses once */
+.live-ring.is-busy .lr-fill {
+  transition: none;
+}
+.live-ring.is-busy .lr-dot {
+  animation: ping 0.6s var(--ease);
+}
+@keyframes ping {
+  50% {
+    transform: scale(1.6);
+    transform-origin: 10px 10px;
   }
 }
 .board .seg {

@@ -7,8 +7,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 20;
 
 const SIZE_USD = 1000;
-const TTL = 45_000;
-const MIN_REFRESH = 10_000; // a manual refresh can't hit the APIs more often than this
+const TTL = 25_000; // under the 30s client poll, so every refresh brings new prices
 type Kind = "trending" | "stocks";
 const cached: Partial<Record<Kind, { t: number; rows: BoardRow[] }>> = {};
 const inflight: Partial<Record<Kind, Promise<BoardRow[]>>> = {};
@@ -46,12 +45,11 @@ async function build(kind: Kind): Promise<BoardRow[]> {
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const kind: Kind = params.get("kind") === "stocks" ? "stocks" : "trending";
-  const fresh = params.get("fresh") === "1";
   if (MOCK) return Response.json({ size: SIZE_USD, at: Date.now(), rows: kind === "stocks" ? mockStocksBoard : mockBoard });
   try {
     const c = cached[kind];
     const age = c ? Date.now() - c.t : Infinity;
-    if (age > TTL || (fresh && age > MIN_REFRESH)) {
+    if (age > TTL) {
       inflight[kind] ??= build(kind).finally(() => delete inflight[kind]);
       const rows = await inflight[kind]!;
       cached[kind] = { t: Date.now(), rows };
@@ -59,7 +57,7 @@ export async function GET(req: Request) {
     const out = cached[kind]!;
     return Response.json(
       { kind, size: SIZE_USD, at: out.t, rows: out.rows },
-      { headers: { "cache-control": fresh ? "no-store" : "public, s-maxage=30, stale-while-revalidate=60" } },
+      { headers: { "cache-control": "public, s-maxage=20, stale-while-revalidate=20" } },
     );
   } catch (err) {
     return Response.json({ error: err instanceof Error ? err.message : "failed" }, { status: 502 });
