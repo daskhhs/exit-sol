@@ -20,6 +20,21 @@ Live: [exit-sol.vercel.app](https://exit-sol.vercel.app) · Built for [Long Tail
 - **Share card.** Every result gets an X card with chart vs. exit.
 - Every result is stamped with the Solana slot it was priced at.
 
+## Fees
+
+Checking a wallet is free. Selling through Exit includes a **0.5% fee**, taken in USDC through Jupiter's platform fee and shown on the sell button before the wallet opens. If `EXIT_FEE_WALLET` isn't set, or its USDC account doesn't exist yet, Exit charges nothing and shows no fee, rather than failing a user's sell.
+
+## Safety checks on every sell
+
+Before the wallet ever opens, the server:
+
+- re-reads the wallet's current balance and never sells more than it holds
+- keeps 0.01 SOL back when selling SOL, so network fees can always be paid
+- refuses if the wallet has no SOL for fees, or if the token is already USDC
+- gets a fresh quote and refuses anything Jupiter's own simulation says would fail
+
+After signing, Exit follows the transaction on Solana and only says "Sold" once it's confirmed. Failed, slipped and expired transactions are reported plainly, with a Solscan link.
+
 ## How it uses Coingecko and Solana
 
 | | Used for |
@@ -30,7 +45,8 @@ Live: [exit-sol.vercel.app](https://exit-sol.vercel.app) · Built for [Long Tail
 | Coingecko `onchain/networks/solana/pools/{pool}/trades` | biggest and typical sell size in the last 24h |
 | Solana RPC | SPL + Token-2022 balances, native SOL, current slot |
 | Solana Name Service | `.sol` name resolution |
-| Jupiter | sell quotes at several sizes, swap transactions |
+| Coingecko `onchain/search/pools` | finding tokenized stocks (xStocks) by ticker for the Stocks board |
+| Jupiter | sell quotes at several sizes, swap transactions, platform fee |
 | Wallet Standard | connect + sign and send on mainnet |
 
 Results stream back as NDJSON, so rows show up the moment balances and prices land and each exit value fills in as its quote returns.

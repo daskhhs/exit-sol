@@ -1,7 +1,7 @@
 import { getHoldings, getSlot, resolveSol } from "@/lib/solana";
 import { getTokens } from "@/lib/coingecko";
 import { quoteToUsdc, estimateExit, USDC } from "@/lib/jupiter";
-import { MOCK, mockRows, mockExit, sleep } from "@/lib/mock";
+import { MOCK, MOCK_EMPTY_WALLET, MOCK_ERR_WALLET, MOCK_WALLET, mockRows, mockExit, sleep } from "@/lib/mock";
 import { isSolName, isSolanaAddress, type ExitResult, type Row, type StreamEvent } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
     if (!resolved) return Response.json({ error: `Couldn't find ${input}.` }, { status: 404 });
     wallet = resolved;
   }
-  if (isSolName(input) && MOCK) wallet = "2NA3p8Dvo8qWzYyJ7rwTaVZD66EH2eq2NSyFCSbhHW";
+  if (isSolName(input) && MOCK) wallet = MOCK_WALLET;
   if (!isSolanaAddress(wallet)) {
     return Response.json({ error: "That isn't a Solana address or .sol name." }, { status: 400 });
   }
@@ -38,13 +38,13 @@ export async function GET(req: Request) {
   const stream = new ReadableStream({
     async start(controller) {
       const send = (e: StreamEvent) => controller.enqueue(enc.encode(JSON.stringify(e) + "\n"));
-      if (MOCK && wallet.startsWith("Err")) {
+      if (MOCK && wallet === MOCK_ERR_WALLET) {
         await sleep(400);
         send({ type: "error", message: "Solana RPC is rate limiting us. Give it a second." });
         controller.close();
         return;
       }
-      if (MOCK && wallet.startsWith("Empty")) {
+      if (MOCK && wallet === MOCK_EMPTY_WALLET) {
         await sleep(300);
         send({ type: "tokens", wallet, slot: 312_480_117, rows: [], skipped: 0, ms: 300 });
         send({ type: "done", ms: 300 });

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { usd, pct } from "@/lib/format";
 import type { Detail as DetailData, Row } from "@/lib/types";
-import type { WalletApi } from "./useWallet";
+import { walletErrorMessage, type WalletApi } from "./useWallet";
+import { USDC, WSOL } from "@/lib/constants";
 import { ExitCurve, type CurvePoint, type CurveMark } from "./ExitCurve";
 
 type Way = {
@@ -17,15 +18,30 @@ type Way = {
   button: string;
 };
 
-function rawPart(raw: string, p: number) {
-  return ((BigInt(raw) * BigInt(Math.round(p * 10_000))) / BigInt(1_000_000)).toString();
+/** `p` percent of a raw integer amount, rounded down. Never more than the whole. */
+export function rawPart(raw: string, p: number) {
+  const pct = Math.max(0, Math.min(100, p));
+  const whole = BigInt(raw);
+  const part = (whole * BigInt(Math.round(pct * 10_000))) / BigInt(1_000_000);
+  return (part > whole ? whole : part).toString();
 }
+
+type SellState =
+  | { state: "idle" }
+  | { state: "building" }
+  | { state: "signing" }
+  | { state: "confirming"; sig: string }
+  | { state: "done"; sig: string }
+  | { state: "error"; msg: string; sig?: string };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function Detail({
   row,
   owner,
   data,
   wallet,
+  feeBps,
   onConnect,
   onSold,
 }: {
@@ -33,6 +49,7 @@ export function Detail({
   owner: string;
   data: DetailData | null | undefined;
   wallet: WalletApi;
+  feeBps: number;
   onConnect: () => void;
   onSold: () => void;
 }) {
@@ -103,17 +120,19 @@ export function Detail({
     return { pts, marks };
   }, [smart, ways]);
 
-  const [sell, setSell] = useState<{
-    state: "idle" | "building" | "signing" | "sent" | "error";
-    msg?: string;
-    sig?: string;
-  }>({ state: "idle" });
-
+  const [sell, setSell] = useState<SellState>({ state: "idle" });
+  const busy = sell.state === "building" || sell.state === "signing" || sell.state === "confirming";
   const isOwner = wallet.address === owner;
+  const isUsdc = row.mint === USDC;
+  const feeRate = feeBps / 10_000;
+  const feeOn = (usdOut: number) => usdOut * feeRate;
 
   async function doSell() {
-    if (!chosen) return;
+    if (!chosen || busy) return;
     if (!wallet.address) return onConnect();
+    if (!isOwner) return;
+    const name = wallet.wallet?.name ?? "Your wallet";
+    let sig: string | undefined;
     try {
       setSell({ state: "building" });
       const res = await fetch("/api/swap", {
@@ -121,16 +140,53 @@ export function Detail({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ mint: row.mint, raw: rawPart(row.rawAmount, chosen.sellPct), user: wallet.address }),
       });
-      const j = await res.json();
-      if (!res.ok) throw new Error(j.error || "Couldn't build the sell.");
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || typeof j.tx !== "string") throw new Error(j.error || "Couldn't prepare the sell. Try again.");
+
       setSell({ state: "signing" });
-      const sig = await wallet.signAndSend(j.tx);
-      setSell({ state: "sent", sig });
-      setTimeout(onSold, 6000);
+      try {
+        sig = await wallet.signAndSend(j.tx);
+      } catch (e) {
+        throw new Error(walletErrorMessage(name, e, "sign"));
+      }
+
+      // Follow it until Solana says yes or no. Never claim success early.
+      setSell({ state: "confirming", sig });
+      const started = Date.now();
+      for (;;) {
+        await sleep(1500);
+        const st = await fetch(`/api/tx?sig=${sig}&lvbh=${j.lastValidBlockHeight ?? ""}`)
+          .then((r) => r.json())
+          .catch(() => ({ state: "pending" }));
+        if (st.state === "confirmed") {
+          setSell({ state: "done", sig });
+          setTimeout(onSold, 4000);
+          return;
+        }
+        if (st.state === "failed") {
+          const slipped = /6001|0x1771|slippage/i.test(String(st.error ?? ""));
+          throw new Error(
+            slipped
+              ? "The price moved before your sell landed, so it was cancelled. Nothing was sold. Try again."
+              : "The sell failed on Solana. Nothing was sold; only the tiny network fee was used.",
+          );
+        }
+        if (st.state === "expired") throw new Error("The sell expired before it landed. Nothing was sold. Try again.");
+        if (Date.now() - started > 90_000) {
+          throw new Error("Still waiting on Solana. Check Solscan before trying again so you don't sell twice.");
+        }
+      }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Cancelled";
-      setSell({ state: "error", msg: /reject|cancel|denied/i.test(msg) ? "You cancelled the sell. Nothing moved." : msg });
+      setSell({ state: "error", msg: e instanceof Error ? e.message : "Something went wrong. Nothing was sold.", sig });
     }
+  }
+
+  if (isUsdc) {
+    return (
+      <div className="detail">
+        <p className="dnote">This is already USDC. It&apos;s what Exit sells everything else into, so there&apos;s no slippage here.</p>
+      </div>
+    );
   }
 
   if (data === undefined) {
@@ -200,30 +256,55 @@ export function Detail({
           </div>
 
           <div className="sell">
-            {sell.state === "sent" ? (
+            {sell.state === "done" ? (
               <a className="btn btn-done" href={`https://solscan.io/tx/${sell.sig}`} target="_blank" rel="noreferrer">
                 Sold. View it on Solscan
               </a>
             ) : wallet.address && !isOwner ? (
-              <p className="dnote">You&apos;re connected as a different wallet, so you can&apos;t sell from this one.</p>
+              <p className="dnote">
+                You&apos;re connected as a different wallet. You can only sell from the wallet you&apos;re connected
+                with.
+              </p>
             ) : (
-              <button
-                className="btn"
-                disabled={!chosen || sell.state === "building" || sell.state === "signing"}
-                onClick={doSell}
-              >
+              <button className="btn" disabled={!chosen || busy} onClick={doSell}>
                 {!wallet.address
                   ? "Connect a wallet to sell"
                   : sell.state === "building"
-                    ? "Getting a fresh quote…"
+                    ? "Checking your balance and getting a fresh quote…"
                     : sell.state === "signing"
                       ? "Approve it in your wallet…"
-                      : chosen?.button}
+                      : sell.state === "confirming"
+                        ? "Confirming on Solana…"
+                        : chosen
+                          ? `${chosen.button.replace(/ for about \$[\d,.]+$/, "")} for about ${usd(chosen.sellOut - feeOn(chosen.sellOut))}`
+                          : "Sell"}
               </button>
             )}
-            {sell.state === "error" && <p className="dnote t-bad">{sell.msg}</p>}
-            {wallet.address && isOwner && sell.state === "idle" && (
-              <p className="dnote">Sells into USDC through Jupiter. Your wallet asks you to approve it first.</p>
+
+            {sell.state === "error" && (
+              <p className="dnote t-bad" role="alert">
+                {sell.msg}
+                {sell.sig && (
+                  <>
+                    {" "}
+                    <a className="textlink" href={`https://solscan.io/tx/${sell.sig}`} target="_blank" rel="noreferrer">
+                      Check on Solscan
+                    </a>
+                  </>
+                )}
+              </p>
+            )}
+
+            {chosen && sell.state !== "done" && (
+              <p className="fee-line">
+                {feeBps > 0 ? (
+                  <>
+                    Includes Exit&apos;s {(feeBps / 100).toFixed(1)}% fee, about {usd(feeOn(chosen.sellOut))} on this sell.{" "}
+                  </>
+                ) : null}
+                Sells into USDC through Jupiter. Your wallet shows the exact amount before you approve.
+                {row.mint === WSOL && " Exit always leaves 0.01 SOL for network fees."}
+              </p>
             )}
           </div>
         </section>

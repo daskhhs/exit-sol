@@ -1,6 +1,7 @@
 const RPC = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
 
-export const WSOL = "So11111111111111111111111111111111111111112";
+import { WSOL } from "./constants";
+export { WSOL };
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 
@@ -11,7 +12,7 @@ export type Holding = {
   amount: number;
 };
 
-async function rpc<T>(method: string, params: unknown[]): Promise<T> {
+export async function rpc<T>(method: string, params: unknown[]): Promise<T> {
   const res = await fetch(RPC, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -92,4 +93,46 @@ export async function getHoldings(owner: string): Promise<Holding[]> {
   if (sol.value > 0) add(WSOL, BigInt(sol.value), 9);
 
   return [...map.values()];
+}
+
+/** Current raw balance of one mint (lamports for SOL). */
+export async function getMintBalance(owner: string, mint: string): Promise<bigint> {
+  if (mint === WSOL) {
+    const { value } = await rpc<{ value: number }>("getBalance", [owner, { commitment: "confirmed" }]);
+    return BigInt(value);
+  }
+  const res = await rpc<ParsedAccounts>("getTokenAccountsByOwner", [
+    owner,
+    { mint },
+    { encoding: "jsonParsed", commitment: "confirmed" },
+  ]);
+  return res.value.reduce((s, a) => s + BigInt(a.account.data.parsed.info.tokenAmount.amount), BigInt(0));
+}
+
+export const getLamports = async (owner: string) =>
+  (await rpc<{ value: number }>("getBalance", [owner, { commitment: "confirmed" }])).value;
+
+export async function accountExists(address: string): Promise<boolean> {
+  const { value } = await rpc<{ value: unknown }>("getAccountInfo", [address, { encoding: "base64", commitment: "confirmed" }]);
+  return value !== null;
+}
+
+export type TxState = "pending" | "confirmed" | "failed" | "expired";
+
+export async function getTxState(signature: string, lastValidBlockHeight: number | null): Promise<{ state: TxState; error?: string }> {
+  const { value } = await rpc<{ value: ({ err: unknown; confirmationStatus: string | null } | null)[] }>(
+    "getSignatureStatuses",
+    [[signature], { searchTransactionHistory: true }],
+  );
+  const st = value?.[0];
+  if (st) {
+    if (st.err) return { state: "failed", error: JSON.stringify(st.err) };
+    if (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized") return { state: "confirmed" };
+    return { state: "pending" };
+  }
+  if (lastValidBlockHeight) {
+    const height = await rpc<number>("getBlockHeight", [{ commitment: "confirmed" }]);
+    if (height > lastValidBlockHeight) return { state: "expired" };
+  }
+  return { state: "pending" };
 }

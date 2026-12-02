@@ -118,13 +118,40 @@ s {
   height: 38px;
   padding: 2px 16px 0;
   border-radius: 10px;
-  border: 1.5px solid var(--line-2);
+  background: var(--text);
+  color: var(--bg);
   font-size: 14px;
-  font-weight: 700;
-  transition: border-color 0.15s, background 0.15s;
+  font-weight: 800;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.12);
+  transition: filter 0.15s, transform 0.12s var(--ease);
 }
 .connect:hover {
-  border-color: var(--text);
+  filter: brightness(0.92);
+}
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.top-gh {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  color: var(--muted);
+  transition: color 0.15s, background 0.15s;
+}
+.top-gh:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+@media (max-width: 640px) {
+  .top-gh {
+    display: none;
+  }
 }
 .acct {
   position: relative;
@@ -279,6 +306,31 @@ s {
   height: 52px;
   font-size: 16px;
   padding-right: 92px;
+}
+.field.has-clear input {
+  padding-right: 136px;
+}
+.field.has-clear .paste {
+  right: 52px;
+}
+.clear {
+  position: absolute;
+  right: 7px;
+  top: 7px;
+  bottom: 7px;
+  width: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--muted);
+  transition: background 0.15s, color 0.15s;
+}
+.clear:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.field.has-clear .hint {
+  right: 52px;
 }
 .field.compact .paste {
   top: 7px;
@@ -974,6 +1026,12 @@ s {
 .dnote b {
   color: var(--text);
 }
+.fee-line {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dim);
+  text-wrap: pretty;
+}
 .dfoot {
   margin-top: 18px;
   padding-top: 14px;
@@ -1380,9 +1438,9 @@ b.t-bad {
 .app-link {
   display: flex;
   align-items: center;
-  justify-content: center;
-  height: 50px;
-  padding-top: 3px;
+  gap: 12px;
+  height: 58px;
+  padding: 0 14px;
   border-radius: 12px;
   background: var(--bg);
   border: 1.5px solid var(--line-2);
@@ -1390,13 +1448,27 @@ b.t-bad {
   text-decoration: none;
   transition: border-color 0.15s;
 }
-.app-link:first-child {
-  background: var(--sign-green);
-  border-color: var(--sign-green);
-  color: #fff;
-}
 .app-link:hover {
   border-color: var(--green-text);
+}
+.al-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
+.al-fallback {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.al-name {
+  padding-top: 3px;
+}
+.al-go {
+  margin-left: auto;
+  color: var(--dim);
 }
 
 /* ═══ sticky mini sign ══════════════════════════════════════ */
@@ -1599,8 +1671,7 @@ b.t-bad {
 .chip.warn,
 .chip.bad,
 .btn:not(.btn-done),
-.paste:not(.ghost),
-.app-link:first-child {
+.paste:not(.ghost) {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
     inset 0 -1px 0 rgba(0, 0, 0, 0.18);
@@ -1769,12 +1840,12 @@ b.t-bad {
     font-size: 14px;
   }
   .row-main {
-    grid-template-columns: 38px minmax(0, 1fr) auto auto;
+    grid-template-columns: 38px minmax(0, 1fr) auto auto 14px;
     gap: 10px;
     padding: 13px 2px;
   }
   .chev {
-    display: none;
+    width: 14px;
   }
   .tok-txt .amt,
   .tok-txt .sep {

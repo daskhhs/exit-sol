@@ -19,6 +19,7 @@ import {
 } from "@/lib/types";
 
 type Status = "idle" | "loading" | "done" | "error";
+const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 type Sev = "ok" | "warn" | "bad" | "pending";
 type Sort = "worst" | "safest" | "largest";
 const CAT_LABEL: Record<Category, string> = { token: "Tokens", stock: "Stocks", stable: "Stablecoins" };
@@ -34,7 +35,7 @@ function ageText(ms: number) {
   return m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ago`;
 }
 
-export default function Exit() {
+export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
   const wallet = useWallet();
   const [input, setInput] = useState("");
   const [owner, setOwner] = useState("");
@@ -195,14 +196,17 @@ export default function Exit() {
     setStatus("idle");
     setInput("");
     setRows([]);
+    setExits({});
+    setOpen(null);
     window.history.replaceState(null, "", "/");
+    window.scrollTo({ top: 0 });
   };
 
   /* ── token detail ─────────────────────────────────────────── */
   const toggle = (r: Row) => {
     const next = open === r.mint ? null : r.mint;
     setOpen(next);
-    if (next && !(r.mint in details)) {
+    if (next && !(r.mint in details) && r.mint !== USDC_MINT) {
       const q = new URLSearchParams({ mint: r.mint, raw: r.rawAmount, value: String(r.chartValue) });
       fetch(`/api/token?${q}`)
         .then((res) => (res.ok ? res.json() : null))
@@ -297,6 +301,18 @@ export default function Exit() {
       <header className={`top ${scrolled ? "is-scrolled" : ""}`}>
         <Logo onClick={reset} />
         <div className="top-right">
+          <a
+            className="top-gh"
+            href="https://github.com/daskhhs/exit-sol"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Exit is open source on GitHub"
+            title="Open source on GitHub"
+          >
+            <svg viewBox="0 0 16 16" width="19" height="19" aria-hidden fill="currentColor">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+            </svg>
+          </a>
           {wallet.address ? (
             <div className="acct">
               <button className="acct-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>
@@ -392,7 +408,7 @@ export default function Exit() {
 
       {started && (
         <section className="result">
-          <div className="field compact">
+          <div className="field compact has-clear">
             <input
               ref={inputRef}
               value={input}
@@ -412,6 +428,11 @@ export default function Exit() {
                 Paste
               </button>
             )}
+            <button className="clear" onClick={reset} aria-label="Clear and go back" title="Clear and check another wallet">
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden>
+                <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </button>
           </div>
 
           {showSummary && (
@@ -594,6 +615,7 @@ export default function Exit() {
                       owner={owner}
                       data={r.mint in details ? details[r.mint] : undefined}
                       wallet={wallet}
+                      feeBps={feeBps}
                       onConnect={() => setSheet(true)}
                       onSold={() => run(owner)}
                     />
@@ -636,6 +658,10 @@ export default function Exit() {
             Data by Coingecko API
           </a>
           . Sell quotes from Jupiter. Built for Long Tail.
+        </p>
+        <p className="sources">
+          Checking a wallet is free.
+          {feeBps > 0 && ` Selling through Exit includes a ${(feeBps / 100).toFixed(1)}% fee, shown before you approve.`}
         </p>
       </footer>
 

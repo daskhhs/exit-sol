@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Exit from "@/components/Exit";
+import { activeFeeBps } from "@/lib/fee";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -27,5 +28,5 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 }
 
 export default function Page() {
-  return <Exit />;
+  return <Exit feeBps={activeFeeBps()} />;
 }

@@ -2,21 +2,27 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { WalletApi } from "./useWallet";
-import { isMobile } from "./useWallet";
+import { isMobile, walletErrorMessage } from "./useWallet";
+
+// Logos come from each wallet's own site via a favicon service, with a letter fallback.
+const logo = (domain: string) => `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
 
 const APPS = [
   {
     name: "Phantom",
+    domain: "phantom.app",
     install: "https://phantom.app/download",
     browse: (url: string, ref: string) => `https://phantom.app/ul/browse/${url}?ref=${ref}`,
   },
   {
     name: "Solflare",
+    domain: "solflare.com",
     install: "https://solflare.com/download",
     browse: (url: string, ref: string) => `https://solflare.com/ul/v1/browse/${url}?ref=${ref}`,
   },
   {
     name: "Backpack",
+    domain: "backpack.app",
     install: "https://backpack.app/downloads",
     browse: (url: string, ref: string) => `https://backpack.app/ul/v1/browse/${url}?ref=${ref}`,
   },
@@ -71,12 +77,7 @@ export function WalletSheet({
       onConnected(addr);
       onClose();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setError(
-        /reject|denied|cancel|closed/i.test(msg)
-          ? `${w.name} didn't connect. You closed the request.`
-          : `${w.name} didn't connect: ${msg || "unknown error"}. Unlock the wallet and try again.`,
-      );
+      setError(walletErrorMessage(w.name ?? "Your wallet", e, "connect"));
     } finally {
       setBusy(null);
     }
@@ -131,7 +132,11 @@ export function WalletSheet({
                   target={mobile ? undefined : "_blank"}
                   rel="noreferrer"
                 >
-                  {mobile ? `Open in ${a.name}` : `Get ${a.name}`}
+                  <AppIcon name={a.name} src={logo(a.domain)} />
+                  <span className="al-name">{mobile ? `Open in ${a.name}` : `Get ${a.name}`}</span>
+                  <svg className="al-go" viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+                    <path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  </svg>
                 </a>
               ))}
             </div>
@@ -139,5 +144,17 @@ export function WalletSheet({
         )}
       </div>
     </div>
+  );
+}
+
+function AppIcon({ name, src }: { name: string; src: string }) {
+  const [broken, setBroken] = useState(false);
+  return broken ? (
+    <span className="al-icon al-fallback" aria-hidden>
+      {name[0]}
+    </span>
+  ) : (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img className="al-icon" src={src} alt="" width={32} height={32} onError={() => setBroken(true)} />
   );
 }

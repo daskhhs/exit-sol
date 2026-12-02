@@ -6,6 +6,12 @@ import type { BoardRow, Detail, ExitResult, Row } from "./types";
 
 export const MOCK = process.env.EXIT_MOCK === "1";
 
+// Real-format addresses (random keys) so mock data passes the same validation as live data.
+export const MOCK_WALLET = "F1zr4vLMxdd33VAUMgQbVxWibFm1hf7TXk4tqbCHhXi5";
+export const MOCK_ERR_WALLET = "FW7Q82SqhCjCDKpXJEvqXhFBjhNkpj4rWS95vjKtgpbp";
+export const MOCK_EMPTY_WALLET = "4Ad8GVfrEXkwKcL7QpFy61sASB6S5Hu97c5L1CFCpEQS";
+const MINTS: Record<string, string> = {"WARREN": "12MssDNJMj3GEmJ3HvkM9rZ7NSczzbseta7dDBiTjmfV", "USDC": "HzMJhRqagPgYa1UqhRJaCX6N6NhCkzrMzhy7eTdHVLh9", "BONKERS": "BGYUyB8sDntk61EByUHbodb4XC7EQCFKwVEaxPoB5ysC", "JUP": "7kD4xZ4qvAafSLMFxp7ePAr8NrcmsMsWiDmga3EE1BUd", "MOODENG": "AjKzPNe9owhsxscHxgrGhwkb8njaMvLxwCPL41MJdt4N", "SOL": "DkkBWGNq3aNVr88r4BTQgd3y9hB9D5imrmw9pRxeAbe1", "TSLAx": "9UaAkqPXqfLeh5EK3FjFvAnQ4FpSCa72Nak7Y3XnDCJZ"};
+
 const icon = (letter: string, bg: string) =>
   "data:image/svg+xml;utf8," +
   encodeURIComponent(
@@ -20,7 +26,7 @@ const mk = (
   price: number,
   liquidity: number,
 ): Row => ({
-  mint: `${symbol}Mint1111111111111111111111111111111`.replace(/[0OIl]/g, "x").slice(0, 44),
+  mint: symbol === "USDC" ? "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" : symbol === "SOL" ? "So11111111111111111111111111111111111111112" : MINTS[symbol],
   symbol,
   name,
   image: icon(symbol[0], bg),

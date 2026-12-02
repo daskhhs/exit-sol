@@ -1,3 +1,4 @@
+import bs58 from "bs58";
 import type { PoolInfo, SellStats } from "./coingecko";
 import type { Smart } from "./smart";
 
@@ -45,7 +46,16 @@ export type BoardRow = {
   loss: number;
 };
 
-export const isSolanaAddress = (s: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s.trim());
+/** A real Solana address: base58 that decodes to exactly 32 bytes. */
+export const isSolanaAddress = (s: string) => {
+  const v = s.trim();
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v)) return false;
+  try {
+    return bs58.decode(v).length === 32;
+  } catch {
+    return false;
+  }
+};
 export const isSolName = (s: string) => /^[a-z0-9-_]{1,63}\.sol$/i.test(s.trim());
 export const isWalletInput = (s: string) => isSolanaAddress(s) || isSolName(s);
 
