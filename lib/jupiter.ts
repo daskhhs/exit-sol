@@ -1,6 +1,6 @@
 const JUP = process.env.JUPITER_API_URL || "https://lite-api.jup.ag/swap/v1";
 
-export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEoGF1wTt1v";
+export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
 /** Real executable sell quote: how many USDC you'd get for the whole bag, right now. */
 export async function quoteToUsdc(mint: string, rawAmount: string): Promise<number | null> {
