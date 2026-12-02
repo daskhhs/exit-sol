@@ -2,20 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export type ShareOption = { key: string; label: string; cardUrl: string; text: string; fileName: string };
+export type ShareOption = { key: string; label: string; cardUrl: string; pageUrl: string; text: string; fileName: string };
 
 export function ShareSheet({
   open,
   onClose,
   options,
   initial,
-  pageUrl,
+  title = "Share your exit",
 }: {
+  title?: string;
   open: boolean;
   onClose: () => void;
   options: ShareOption[];
   initial: string;
-  pageUrl: string;
 }) {
   const [key, setKey] = useState(initial);
   useEffect(() => {
@@ -25,6 +25,7 @@ export function ShareSheet({
   const cardUrl = opt?.cardUrl ?? "";
   const text = opt?.text ?? "";
   const fileName = opt?.fileName ?? "exit.png";
+  const pageUrl = opt?.pageUrl ?? "";
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<"" | "share" | "download">("");
@@ -111,7 +112,7 @@ export function ShareSheet({
       <button className="sheet-backdrop" aria-label="Close" onClick={onClose} />
       <div className="sheet share-sheet">
         <div className="sheet-head">
-          <h2 id="share-title">Share your exit</h2>
+          <h2 id="share-title">{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden>
               <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -180,9 +181,19 @@ export function ShareSheet({
           </div>
         </div>
         <p className="share-text">
-          {text} <span className="share-url">{pageUrl}</span>
+          {text} <span className="share-url">{shortUrl(pageUrl)}</span>
         </p>
       </div>
     </div>
   );
+}
+
+/** Show the link the way people read it; the full link is what gets copied and posted. */
+function shortUrl(u: string) {
+  try {
+    const url = new URL(u);
+    return url.search ? `${url.host}/…` : url.host;
+  } catch {
+    return u;
+  }
 }

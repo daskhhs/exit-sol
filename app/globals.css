@@ -1220,6 +1220,55 @@ b.t-bad {
   transform: none;
   filter: none;
 }
+.sold-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(0, 132, 61, 0.14);
+  border: 1.5px solid rgba(69, 212, 131, 0.45);
+  animation: open 0.35s var(--ease);
+}
+.sold-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  line-height: 1.45;
+}
+.sold-head b {
+  display: block;
+  font-weight: 800;
+}
+.sold-check {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--sign-green);
+  color: #fff;
+  margin-top: -2px;
+}
+.sold-sub {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+}
+.sold-sub b {
+  display: inline;
+}
+.sold-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sold-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
 .btn-locked,
 .btn-locked:disabled {
   gap: 9px;

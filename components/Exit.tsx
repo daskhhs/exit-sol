@@ -54,6 +54,7 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
   const [copied, setCopied] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareKey, setShareKey] = useState("wallet");
+  const [soldShare, setSoldShare] = useState<ShareOption | null>(null);
   const [summaryOut, setSummaryOut] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const [heroVal, setHeroVal] = useState(10_000);
@@ -271,27 +272,39 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
   /* ── share ────────────────────────────────────────────────── */
   const shareData = useMemo(() => {
     if (typeof window === "undefined" || !view.all.length) return null;
-    const top = [...view.all]
+    const who = owner || input;
+    const id = who.slice(0, 6);
+    const site = location.origin;
+    const symOf = (x: string) => x.replace(/[^A-Za-z0-9$._-]/g, "").slice(0, 12) || "token";
+
+    // Whole wallet: the three worst exits, with mints so the card can show their logos.
+    const worst = [...view.all]
       .filter((r) => r.exit && (r.gap > 0 || r.exit.method === "none"))
       .sort((a, b) => (b.exit?.method === "none" ? 1e15 : b.gap) - (a.exit?.method === "none" ? 1e15 : a.gap))
-      .slice(0, 3)
-      .map((r) => `${r.symbol.replace(/[,:]/g, "")}:${r.exit?.method === "none" ? "none" : r.gapPct.toFixed(1)}`)
-      .join(",");
-    const nums = `c=${Math.round(view.chart)}&e=${Math.round(view.exit)}&g=${Math.round(view.gap)}`;
-    const pageUrl = `${location.origin}/?w=${encodeURIComponent(owner || input)}&${nums}`;
-    const cardUrl = `/api/card?${nums}${top ? `&t=${encodeURIComponent(top)}` : ""}`;
-    const text =
+      .slice(0, 3);
+    const walletQ =
+      `c=${Math.round(view.chart)}&e=${Math.round(view.exit)}&g=${Math.round(view.gap)}` +
+      (worst.length
+        ? `&t=${encodeURIComponent(worst.map((r) => `${symOf(r.symbol)}:${r.exit?.method === "none" ? "none" : r.gapPct.toFixed(1)}`).join(","))}` +
+          `&m=${worst.map((r) => r.mint).join(",")}`
+        : "");
+    const walletText =
       view.gapPct < 1
         ? `My Solana bag would sell for ${usd(view.exit)} right now, almost exactly what the chart says. Check yours on Exit:`
         : `My chart says ${usd(view.chart)}. Selling right now gets ${usd(view.exit)}. That's ${usd(view.gap)} lost to slippage. Check yours on Exit:`;
-    const id = (owner || input).slice(0, 6);
-    const options: ShareOption[] = [{ key: "wallet", label: "Whole wallet", cardUrl, text, fileName: `exit-${id}.png` }];
+
+    // The page link carries the same numbers, so X and Telegram show this exact card in the post.
+    const page = (q: string) => `${site}/?w=${encodeURIComponent(who)}&${q}`;
+    const options: ShareOption[] = [
+      { key: "wallet", label: "Whole wallet", cardUrl: `/api/card?${walletQ}`, pageUrl: page(walletQ), text: walletText, fileName: `exit-${id}.png` },
+    ];
+
     for (const r of [...view.all].filter((x) => x.exit && x.mint !== USDC_MINT).sort((a, b) => b.gap - a.gap)) {
-      const sym = r.symbol.replace(/[^A-Za-z0-9$._-]/g, "").slice(0, 12) || "token";
+      const sym = symOf(r.symbol);
       const none = r.exit?.method === "none";
       const extra = details[r.mint]?.smart?.split?.extra;
       const q =
-        `c=${Math.round(r.chartValue)}&e=${Math.round(r.exitValue ?? 0)}&g=${Math.round(r.gap)}&s=${encodeURIComponent(sym)}` +
+        `c=${Math.round(r.chartValue)}&e=${Math.round(r.exitValue ?? 0)}&g=${Math.round(r.gap)}&s=${encodeURIComponent(sym)}&m=${r.mint}` +
         (none ? "&none=1" : "") +
         (r.liquidity ? `&liq=${Math.round(r.liquidity)}` : "") +
         (extra && extra > 1 ? `&x=${Math.round(extra)}` : "");
@@ -299,6 +312,7 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
         key: r.mint,
         label: sym,
         cardUrl: `/api/card?${q}`,
+        pageUrl: page(q),
         fileName: `exit-${sym.toLowerCase()}.png`,
         text: none
           ? `The chart says my ${sym} is worth ${usd(r.chartValue)}. Right now nobody is buying it, so it can't be sold. Check yours on Exit:`
@@ -307,7 +321,7 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
             : `The chart says my ${sym} is worth ${usd(r.chartValue)}. Selling it right now gets ${usd(r.exitValue ?? 0)}. That's ${usd(r.gap)} lost to slippage. Check yours on Exit:`,
       });
     }
-    return { pageUrl, options };
+    return { options };
   }, [view, owner, input, details]);
 
   const copyLink = async () => {
@@ -653,6 +667,10 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
                       feeBps={feeBps}
                       onConnect={() => setSheet(true)}
                       onSold={() => run(owner)}
+                      onShareSold={(opt) => {
+                        setSoldShare(opt);
+                        setShareOpen(true);
+                      }}
                       onShare={
                         r.mint === USDC_MINT || !r.exit
                           ? undefined
@@ -708,13 +726,16 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
         </p>
       </footer>
 
-      {shareData && (
+      {(soldShare || shareData) && (
         <ShareSheet
           open={shareOpen}
-          onClose={() => setShareOpen(false)}
-          options={shareData.options}
-          initial={shareKey}
-          pageUrl={shareData.pageUrl}
+          onClose={() => {
+            setShareOpen(false);
+            setSoldShare(null);
+          }}
+          title={soldShare ? "Share your exit" : "Share your exit check"}
+          options={soldShare ? [soldShare] : shareData!.options}
+          initial={soldShare ? soldShare.key : shareKey}
         />
       )}
 

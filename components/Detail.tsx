@@ -5,6 +5,8 @@ import { usd, pct } from "@/lib/format";
 import type { Detail as DetailData, Row } from "@/lib/types";
 import { walletErrorMessage, type WalletApi } from "./useWallet";
 import { USDC, WSOL } from "@/lib/constants";
+import { amount } from "@/lib/format";
+import type { ShareOption } from "./ShareSheet";
 import { ExitCurve, type CurvePoint, type CurveMark } from "./ExitCurve";
 
 type Way = {
@@ -31,7 +33,7 @@ type SellState =
   | { state: "building" }
   | { state: "signing" }
   | { state: "confirming"; sig: string }
-  | { state: "done"; sig: string }
+  | { state: "done"; sig: string; share: ShareOption; received: number; saved: number | null }
   | { state: "error"; msg: string; sig?: string };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -45,6 +47,7 @@ export function Detail({
   onConnect,
   onSold,
   onShare,
+  onShareSold,
 }: {
   row: Row;
   owner: string;
@@ -54,6 +57,7 @@ export function Detail({
   onConnect: () => void;
   onSold: () => void;
   onShare?: () => void;
+  onShareSold?: (opt: ShareOption) => void;
 }) {
   const smart = data?.smart ?? null;
   const bag = row.chartValue;
@@ -129,6 +133,43 @@ export function Detail({
   const feeRate = feeBps / 10_000;
   const feeOn = (usdOut: number) => usdOut * feeRate;
 
+  /** The "I exited" card: the user's smart move is the headline, Exit signs it quietly. */
+  function soldCard(way: Way, out: number, sig: string) {
+    const received = out > 0 ? out : Math.max(0, way.sellOut - feeOn(way.sellOut));
+    const valueSold = (bag * way.sellPct) / 100;
+    const allOut = smart?.ladder.find((x) => x.pct === 100)?.out ?? null;
+    const dumpEquivalent = allOut !== null ? ((way.sellPct / 100) * allOut) * (1 - feeRate) : null;
+    const savedRaw = way.key !== "all" && dumpEquivalent !== null ? received - dumpEquivalent : 0;
+    const saved = savedRaw >= 1 ? savedRaw : null;
+    const sym = row.symbol.replace(/[^A-Za-z0-9$._-]/g, "").slice(0, 12) || "token";
+    const q = new URLSearchParams({
+      k: "sold",
+      s: sym,
+      m: row.mint,
+      r: String(Math.round(received)),
+      v: String(Math.round(valueSold)),
+      how: way.key,
+      pt: "1",
+      pn: "4",
+      q: amount((row.amount * way.sellPct) / 100),
+      ts: String(Math.floor(Date.now() / 1000)),
+      sig,
+    });
+    if (saved) q.set("sv", String(Math.round(saved)));
+    const kept = valueSold > 0 ? (received / valueSold) * 100 : 100;
+    const share: ShareOption = {
+      key: `sold-${sig}`,
+      label: "My exit",
+      cardUrl: `/api/card?${q}`,
+      pageUrl: `${location.origin}/?${q}`,
+      fileName: `exited-${sym.toLowerCase()}.png`,
+      text: saved
+        ? `Exited my ${sym} for ${usd(received)} and kept ${usd(saved)} more than dumping it all at once. Checked my exit first:`
+        : `Sold my ${sym} for ${usd(received)} and kept ${pct(Math.min(100, kept))} of the chart value. Checked my exit first:`,
+    };
+    return { share, received, saved };
+  }
+
   async function doSell() {
     if (!chosen || busy) return;
     if (!wallet.address) return onConnect();
@@ -161,8 +202,7 @@ export function Detail({
           .then((r) => r.json())
           .catch(() => ({ state: "pending" }));
         if (st.state === "confirmed") {
-          setSell({ state: "done", sig });
-          setTimeout(onSold, 4000);
+          setSell({ state: "done", sig, ...soldCard(chosen, Number(j.out) || 0, sig) });
           return;
         }
         if (st.state === "failed") {
@@ -259,9 +299,40 @@ export function Detail({
 
           <div className="sell">
             {sell.state === "done" ? (
-              <a className="btn btn-done" href={`https://solscan.io/tx/${sell.sig}`} target="_blank" rel="noreferrer">
-                Sold. View it on Solscan
-              </a>
+              <div className="sold-panel" role="status">
+                <div className="sold-head">
+                  <span className="sold-check" aria-hidden>
+                    <svg viewBox="0 0 20 20" width="18" height="18">
+                      <path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                  <span>
+                    <b>Sold. About {usd(sell.received)} in USDC is in your wallet.</b>
+                    {sell.saved ? (
+                      <span className="sold-sub">
+                        You kept <b className="t-ok">{usd(sell.saved)}</b> more than dumping it all at once.
+                      </span>
+                    ) : (
+                      <span className="sold-sub">Confirmed on Solana.</span>
+                    )}
+                  </span>
+                </div>
+                <div className="sold-actions">
+                  {onShareSold && (
+                    <button className="btn" onClick={() => onShareSold(sell.share)}>
+                      Share your exit
+                    </button>
+                  )}
+                  <div className="sold-row">
+                    <a className="ghost-btn" href={`https://solscan.io/tx/${sell.sig}`} target="_blank" rel="noreferrer">
+                      View on Solscan
+                    </a>
+                    <button className="ghost-btn" onClick={onSold}>
+                      Refresh wallet
+                    </button>
+                  </div>
+                </div>
+              </div>
             ) : wallet.address && !isOwner ? (
               <>
                 <button className="btn btn-locked" disabled aria-disabled="true">
