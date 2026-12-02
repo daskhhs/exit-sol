@@ -141,10 +141,17 @@ export function ExitCurve({
         </text>
 
         <path d={area} className="loss-area" />
-        <path d={path} className="curve-line" />
+        <path d={path} className="curve-line" pathLength={1} />
 
-        <line x1={sx(focusX)} x2={sx(focusX)} y1={PAD.t} y2={H - PAD.b} className="focus-line" />
-        <circle cx={sx(focusX)} cy={sy(focusKeep)} r={5} className="focus-dot" />
+        <g className={hover === null ? "focus glide" : "focus"} style={{ transform: `translate(${sx(focusX)}px, 0)` }}>
+          <line x1={0} x2={0} y1={PAD.t} y2={H - PAD.b} className="focus-line" />
+        </g>
+        <g
+          className={hover === null ? "focus glide" : "focus"}
+          style={{ transform: `translate(${sx(focusX)}px, ${sy(focusKeep)}px)` }}
+        >
+          <circle cx={0} cy={0} r={5} className="focus-dot" />
+        </g>
 
         {marks.map((m) => (
           <g

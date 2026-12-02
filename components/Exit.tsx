@@ -39,6 +39,7 @@ export default function Exit() {
   const abort = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
   const lastRun = useRef("");
 
   useEffect(() => {
@@ -46,12 +47,27 @@ export default function Exit() {
     const sync = () => setNarrow(mq.matches);
     sync();
     mq.addEventListener("change", sync);
-    const t = setTimeout(() => setHeroVal(7_420), 650);
+    const t = setTimeout(() => setHeroVal(7_420), 900);
     return () => {
       mq.removeEventListener("change", sync);
       clearTimeout(t);
     };
   }, []);
+
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 8);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+
+  // Move the sign's specular highlight with the pointer, like light on acrylic.
+  const glint = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--gx", `${((e.clientX - r.left) / r.width) * 100}%`);
+    e.currentTarget.style.setProperty("--gy", `${((e.clientY - r.top) / r.height) * 100}%`);
+  };
 
   /* ── core run ─────────────────────────────────────────────── */
   const run = useCallback(async (raw: string) => {
@@ -242,7 +258,7 @@ export default function Exit() {
 
   return (
     <main className={`shell ${started ? "is-started" : "is-idle"}`}>
-      <header className="top">
+      <header className={`top ${scrolled ? "is-scrolled" : ""}`}>
         <Logo onClick={reset} />
         <div className="top-right">
           {wallet.address ? (
@@ -363,7 +379,13 @@ export default function Exit() {
           </div>
 
           {showSummary && (
-            <div ref={summaryRef} className={`exit-sign s-${sev}`} aria-live="polite">
+            <div
+              ref={summaryRef}
+              className={`exit-sign s-${sev} ${status === "done" ? "is-lit" : ""}`}
+              aria-live="polite"
+              onPointerMove={glint}
+            >
+              <span className="sign-glint" aria-hidden />
               <div className="sign-top">
                 <span className="sign-pic">
                   <Pictogram kind={sev} />
@@ -394,7 +416,11 @@ export default function Exit() {
             </div>
           )}
 
-          {verdict && <p className={`verdict v-${sev}`}>{verdict}</p>}
+          {verdict && (
+            <p className="verdict">
+              <b>{verdict.split(". ")[0]}.</b> {verdict.split(". ").slice(1).join(". ")}
+            </p>
+          )}
 
           {(status !== "error" || view.list.length > 0) && (
             <div className="meta">
@@ -455,7 +481,7 @@ export default function Exit() {
                     </span>
                     <span className="tok-vals">
                       <span className="v-chart">{usd(r.chartValue)}</span>
-                      <span className="v-exit">
+                      <span key={r.exit ? "q" : "p"} className="v-exit">
                         {r.exitValue === null ? (
                           <span className="pending-dots" aria-label="Quoting">
                             <i />
@@ -476,8 +502,8 @@ export default function Exit() {
                         )}
                       </span>
                     </span>
-                    <span className={`chip ${r.exit ? s : "pending"}`}>
-                      {r.exit ? (r.exit.method === "none" ? "−100%" : loss(r.gapPct)) : "…"}
+                    <span key={r.exit ? "q" : "p"} className={`chip ${r.exit ? s : "pending"}`}>
+                      {r.exit ? (r.exit.method === "none" ? "−100%" : loss(r.gapPct)) : ""}
                     </span>
                     <svg className="chev" viewBox="0 0 16 16" width="16" height="16" aria-hidden>
                       <path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />

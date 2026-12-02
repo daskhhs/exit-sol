@@ -83,12 +83,23 @@ s {
 }
 
 .top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 52px;
-  position: relative;
-  z-index: 10;
+  height: 60px;
+  margin: 0 -24px;
+  padding: 0 24px;
+  border-bottom: 1px solid transparent;
+  transition: background-color 0.25s, border-color 0.25s, backdrop-filter 0.25s;
+}
+.top.is-scrolled {
+  background: rgba(20, 24, 27, 0.86);
+  border-bottom-color: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
 }
 .logo {
   display: inline-flex;
@@ -410,8 +421,9 @@ s {
   color: #fff;
 }
 .chip.pending {
-  background: var(--surface-2);
-  color: var(--dim);
+  background: linear-gradient(90deg, var(--surface), var(--surface-2), var(--surface));
+  background-size: 200% 100%;
+  animation: sweep 1.2s linear infinite;
 }
 
 /* ═══ result ════════════════════════════════════════════════ */
@@ -533,19 +545,16 @@ s {
 }
 
 .verdict {
-  margin-top: 18px;
-  padding: 2px 0 0 16px;
-  border-left: 3px solid var(--green-text);
-  font-size: 17px;
-  font-weight: 500;
+  margin-top: 20px;
+  font-size: 18px;
+  font-weight: 400;
   line-height: 1.5;
+  color: var(--muted);
   text-wrap: pretty;
 }
-.verdict.v-warn {
-  border-color: var(--amber);
-}
-.verdict.v-bad {
-  border-color: var(--red-text);
+.verdict b {
+  color: var(--text);
+  font-weight: 800;
 }
 
 .meta {
@@ -1343,6 +1352,222 @@ b.t-bad {
   color: var(--text);
 }
 
+/* ═══ materials ═════════════════════════════════════════════
+   Exit signs are backlit acrylic. The result panel gets that:
+   a top sheen, a bevelled edge, light spilling onto the wall,
+   and a specular highlight that follows the pointer.
+   ─────────────────────────────────────────────────────────── */
+.exit-sign {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  --gx: 18%;
+  --gy: 0%;
+  --spill: transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 30px 70px -28px var(--spill);
+  transition:
+    background-color 0.6s var(--ease),
+    color 0.6s var(--ease),
+    border-color 0.6s,
+    box-shadow 0.8s var(--ease);
+}
+.exit-sign.s-ok,
+.exit-sign.s-warn,
+.exit-sign.s-bad {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 34px 80px -30px var(--spill);
+}
+.exit-sign.s-ok {
+  --spill: rgba(0, 132, 61, 0.85);
+}
+.exit-sign.s-warn {
+  --spill: rgba(242, 183, 5, 0.55);
+}
+.exit-sign.s-bad {
+  --spill: rgba(200, 40, 58, 0.8);
+}
+/* sheen across the top of the acrylic */
+.exit-sign::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 42%);
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.exit-sign:not(.s-pending)::before {
+  opacity: 1;
+}
+/* specular highlight that tracks the pointer */
+.sign-glint {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(420px circle at var(--gx) var(--gy), rgba(255, 255, 255, 0.16), transparent 60%);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.exit-sign:not(.s-pending) .sign-glint {
+  opacity: 1;
+}
+.s-warn .sign-glint {
+  background: radial-gradient(420px circle at var(--gx) var(--gy), rgba(255, 255, 255, 0.28), transparent 60%);
+}
+/* the one orchestrated moment: the sign powers on when the answer lands */
+.exit-sign.is-lit {
+  animation: power-on 0.9s var(--ease) both;
+}
+@keyframes power-on {
+  0% {
+    filter: brightness(0.82) saturate(0.85);
+  }
+  35% {
+    filter: brightness(1.22) saturate(1.1);
+  }
+  100% {
+    filter: none;
+  }
+}
+.sign-pic {
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* enamel finish: small signs and buttons read as physical */
+.chip.ok,
+.chip.warn,
+.chip.bad,
+.btn:not(.btn-done),
+.paste:not(.ghost),
+.app-link:first-child {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+}
+.chip:not(.pending) {
+  animation: land 0.42s var(--ease) both;
+}
+@keyframes land {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    transform: none;
+  }
+}
+.v-exit {
+  animation: fade-num 0.35s var(--ease) both;
+}
+@keyframes fade-num {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+/* the board chips shouldn't bounce every 30s refresh */
+.board .chip {
+  animation: none;
+}
+
+/* surfaces catch a little light on their top edge */
+.board,
+.detail,
+.notice,
+.way,
+.field input,
+.wallet-opt {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+.field input:focus {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 0 0 4px rgba(69, 212, 131, 0.12);
+}
+.way.on {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 0 0 3px rgba(69, 212, 131, 0.1);
+}
+
+/* real glass only where content scrolls underneath */
+.mini.s-pending {
+  background: rgba(35, 42, 47, 0.72);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+}
+.mini.s-ok,
+.mini.s-warn,
+.mini.s-bad {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 18px 44px -12px rgba(0, 0, 0, 0.6);
+}
+.sheet {
+  background: rgba(27, 32, 36, 0.86);
+  backdrop-filter: blur(24px) saturate(1.5);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 30px 80px rgba(0, 0, 0, 0.5);
+}
+.acct-menu {
+  background: rgba(35, 42, 47, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+/* curve draws itself in once, then the focus glides between choices */
+.curve-svg .curve-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 0.9s 0.1s var(--ease) forwards;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.curve-svg .loss-area {
+  animation: fade 0.6s 0.45s both;
+}
+.curve-svg .cmark {
+  animation: fade 0.3s 0.8s both;
+}
+.curve-svg .focus.glide {
+  transition: transform 0.45s var(--ease);
+}
+.curve-svg .focus-dot {
+  filter: drop-shadow(0 0 6px rgba(244, 245, 242, 0.45));
+}
+
+/* tactile press on anything you tap */
+.row-main:active,
+.way:active,
+.wallet-opt:active:not(:disabled),
+.share:active,
+.connect:active,
+.gh:active {
+  transform: scale(0.99);
+}
+.row-main,
+.way,
+.share,
+.connect {
+  transition: background 0.15s, border-color 0.15s, transform 0.12s var(--ease);
+}
+
 /* ═══ responsive ════════════════════════════════════════════ */
 @media (max-width: 999px) {
   .intro {
@@ -1358,6 +1583,10 @@ b.t-bad {
   .shell {
     padding-left: 16px;
     padding-right: 16px;
+  }
+  .top {
+    margin: 0 -16px;
+    padding: 0 16px;
   }
   .intro {
     padding-top: 36px;
