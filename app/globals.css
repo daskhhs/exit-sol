@@ -148,9 +148,13 @@ s {
   color: var(--text);
   background: var(--surface);
 }
-@media (max-width: 640px) {
+@media (max-width: 380px) {
   .top-gh {
-    display: none;
+    width: 32px;
+  }
+  .connect {
+    padding: 2px 11px 0;
+    font-size: 13px;
   }
 }
 .acct {
@@ -1216,6 +1220,18 @@ b.t-bad {
   transform: none;
   filter: none;
 }
+.btn-locked,
+.btn-locked:disabled {
+  gap: 9px;
+  background: var(--surface-2);
+  color: var(--dim);
+  box-shadow: inset 0 0 0 1.5px var(--line-2);
+  opacity: 1;
+  cursor: not-allowed;
+}
+.btn-locked svg {
+  margin-top: -2px;
+}
 .btn-done {
   background: transparent;
   border: 1.5px solid var(--green-text);
@@ -1314,6 +1330,7 @@ b.t-bad {
   inset: 0;
   z-index: 50;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 20px;
 }
@@ -1333,7 +1350,10 @@ b.t-bad {
 .sheet {
   position: relative;
   width: 100%;
+  min-width: 0;
   max-width: 420px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
   padding: 22px;
   border-radius: 20px;
   background: var(--surface);
@@ -1469,6 +1489,119 @@ b.t-bad {
 .al-go {
   margin-left: auto;
   color: var(--dim);
+}
+
+/* ═══ share sheet ═══════════════════════════════════════════ */
+.share-sheet {
+  max-width: 440px;
+}
+.share-pick {
+  display: flex;
+  max-width: 100%;
+  gap: 6px;
+  margin-top: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.share-pick::-webkit-scrollbar {
+  display: none;
+}
+.share-pick button {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 2px 12px 0;
+  border-radius: 8px;
+  border: 1.5px solid var(--line-2);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.share-pick button.on {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+.dshare {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.dshare .ghost-btn {
+  width: 100%;
+}
+.card-preview {
+  position: relative;
+  margin-top: 16px;
+  aspect-ratio: 4 / 5;
+  width: min(100%, 40dvh);
+  margin-left: auto;
+  margin-right: auto;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.card-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.35s var(--ease);
+}
+.card-preview.is-loaded img {
+  opacity: 1;
+}
+.card-skel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.share-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+.share-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.ghost-btn {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  padding: 2px 8px 0;
+  border-radius: 11px;
+  border: 1.5px solid var(--line-2);
+  background: var(--bg);
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+  color: var(--text);
+  white-space: nowrap;
+  transition: border-color 0.15s;
+}
+.ghost-btn:hover:not(:disabled) {
+  border-color: var(--text);
+}
+.ghost-btn:disabled {
+  opacity: 0.5;
+}
+.share-text {
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+.share-url {
+  color: var(--muted);
+  word-break: break-all;
 }
 
 /* ═══ sticky mini sign ══════════════════════════════════════ */

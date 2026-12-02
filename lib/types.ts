@@ -47,7 +47,8 @@ export type BoardRow = {
 };
 
 /** A real Solana address: base58 that decodes to exactly 32 bytes. */
-export const isSolanaAddress = (s: string) => {
+export const isSolanaAddress = (s: unknown) => {
+  if (typeof s !== "string") return false;
   const v = s.trim();
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v)) return false;
   try {
@@ -56,7 +57,7 @@ export const isSolanaAddress = (s: string) => {
     return false;
   }
 };
-export const isSolName = (s: string) => /^[a-z0-9-_]{1,63}\.sol$/i.test(s.trim());
+export const isSolName = (s: unknown) => typeof s === "string" && /^[a-z0-9-_]{1,63}\.sol$/i.test(s.trim());
 export const isWalletInput = (s: string) => isSolanaAddress(s) || isSolName(s);
 
 export const isStockName = (name: string) => /xstock/i.test(name);

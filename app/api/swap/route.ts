@@ -16,9 +16,18 @@ const fail = (status: number, error: string) => Response.json({ error }, { statu
  */
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
-  const { mint, raw, user } = body as { mint?: string; raw?: string; user?: string };
+  const { mint, raw, user } = (body ?? {}) as { mint?: unknown; raw?: unknown; user?: unknown };
 
-  if (!mint || !user || !raw || !isSolanaAddress(mint) || !isSolanaAddress(user) || !/^\d+$/.test(raw)) {
+  // Strings only: amounts are u64 integers and must never pass through a JS number.
+  if (
+    typeof mint !== "string" ||
+    typeof user !== "string" ||
+    typeof raw !== "string" ||
+    raw.length > 30 ||
+    !/^\d+$/.test(raw) ||
+    !isSolanaAddress(mint) ||
+    !isSolanaAddress(user)
+  ) {
     return fail(400, "Something was off with that request. Refresh the page and try again.");
   }
   if (mint === USDC) return fail(400, "This is already USDC, so there's nothing to sell it into.");

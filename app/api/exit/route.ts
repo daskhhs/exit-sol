@@ -63,8 +63,15 @@ export async function GET(req: Request) {
         return;
       }
       try {
-        const [holdings, slot] = await Promise.all([getHoldings(wallet), getSlot().catch(() => null)]);
-        const data = await getTokens(holdings.map((h) => h.mint));
+        const [holdings, slot] = await Promise.all([
+          getHoldings(wallet).catch(() => {
+            throw new Error("Couldn't reach Solana to read this wallet. Try again in a few seconds.");
+          }),
+          getSlot().catch(() => null),
+        ]);
+        const data = await getTokens(holdings.map((h) => h.mint)).catch(() => {
+          throw new Error("Couldn't reach Coingecko for prices right now. Try again in a few seconds.");
+        });
 
         const rows: Row[] = holdings
           .map((h) => {

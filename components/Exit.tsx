@@ -6,6 +6,7 @@ import { Board, RefreshIcon } from "./Board";
 import { Detail } from "./Detail";
 import { Logo, Pictogram } from "./Logo";
 import { WalletSheet } from "./WalletSheet";
+import { ShareSheet, type ShareOption } from "./ShareSheet";
 import { useWallet, isMobile } from "./useWallet";
 import { usd, amount, pct, loss, short } from "@/lib/format";
 import {
@@ -51,6 +52,8 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareKey, setShareKey] = useState("wallet");
   const [summaryOut, setSummaryOut] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const [heroVal, setHeroVal] = useState(10_000);
@@ -266,20 +269,46 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
   }, [showSummary]);
 
   /* ── share ────────────────────────────────────────────────── */
-  const share = async () => {
-    const top = view.worst?.symbol ?? "";
-    const url = `${location.origin}/?w=${encodeURIComponent(owner || input)}&c=${Math.round(view.chart)}&e=${Math.round(view.exit)}&g=${Math.round(view.gap)}${top ? `&t=${encodeURIComponent(top)}` : ""}`;
-    const text = `My chart says ${usd(view.chart)}.\nSelling right now gets ${usd(view.exit)}.\n\n${loss(view.gapPct)} lost to slippage. Check your exit:`;
-    if (navigator.share && isMobile()) {
-      try {
-        await navigator.share({ text, url });
-        return;
-      } catch {
-        /* fall through */
-      }
+  const shareData = useMemo(() => {
+    if (typeof window === "undefined" || !view.all.length) return null;
+    const top = [...view.all]
+      .filter((r) => r.exit && (r.gap > 0 || r.exit.method === "none"))
+      .sort((a, b) => (b.exit?.method === "none" ? 1e15 : b.gap) - (a.exit?.method === "none" ? 1e15 : a.gap))
+      .slice(0, 3)
+      .map((r) => `${r.symbol.replace(/[,:]/g, "")}:${r.exit?.method === "none" ? "none" : r.gapPct.toFixed(1)}`)
+      .join(",");
+    const nums = `c=${Math.round(view.chart)}&e=${Math.round(view.exit)}&g=${Math.round(view.gap)}`;
+    const pageUrl = `${location.origin}/?w=${encodeURIComponent(owner || input)}&${nums}`;
+    const cardUrl = `/api/card?${nums}${top ? `&t=${encodeURIComponent(top)}` : ""}`;
+    const text =
+      view.gapPct < 1
+        ? `My Solana bag would sell for ${usd(view.exit)} right now, almost exactly what the chart says. Check yours on Exit:`
+        : `My chart says ${usd(view.chart)}. Selling right now gets ${usd(view.exit)}. That's ${usd(view.gap)} lost to slippage. Check yours on Exit:`;
+    const id = (owner || input).slice(0, 6);
+    const options: ShareOption[] = [{ key: "wallet", label: "Whole wallet", cardUrl, text, fileName: `exit-${id}.png` }];
+    for (const r of [...view.all].filter((x) => x.exit && x.mint !== USDC_MINT).sort((a, b) => b.gap - a.gap)) {
+      const sym = r.symbol.replace(/[^A-Za-z0-9$._-]/g, "").slice(0, 12) || "token";
+      const none = r.exit?.method === "none";
+      const extra = details[r.mint]?.smart?.split?.extra;
+      const q =
+        `c=${Math.round(r.chartValue)}&e=${Math.round(r.exitValue ?? 0)}&g=${Math.round(r.gap)}&s=${encodeURIComponent(sym)}` +
+        (none ? "&none=1" : "") +
+        (r.liquidity ? `&liq=${Math.round(r.liquidity)}` : "") +
+        (extra && extra > 1 ? `&x=${Math.round(extra)}` : "");
+      options.push({
+        key: r.mint,
+        label: sym,
+        cardUrl: `/api/card?${q}`,
+        fileName: `exit-${sym.toLowerCase()}.png`,
+        text: none
+          ? `The chart says my ${sym} is worth ${usd(r.chartValue)}. Right now nobody is buying it, so it can't be sold. Check yours on Exit:`
+          : r.gapPct < 1
+            ? `My ${sym} sells for ${usd(r.exitValue ?? 0)} right now, right on the chart. Check yours on Exit:`
+            : `The chart says my ${sym} is worth ${usd(r.chartValue)}. Selling it right now gets ${usd(r.exitValue ?? 0)}. That's ${usd(r.gap)} lost to slippage. Check yours on Exit:`,
+      });
     }
-    window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, "_blank");
-  };
+    return { pageUrl, options };
+  }, [view, owner, input, details]);
 
   const copyLink = async () => {
     await navigator.clipboard.writeText(location.href).catch(() => {});
@@ -497,7 +526,13 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
                   </button>
                 )}
                 {status === "done" && view.all.length > 0 && (
-                  <button className="share" onClick={share}>
+                  <button
+                    className="share"
+                    onClick={() => {
+                      setShareKey("wallet");
+                      setShareOpen(true);
+                    }}
+                  >
                     Share result
                   </button>
                 )}
@@ -618,6 +653,14 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
                       feeBps={feeBps}
                       onConnect={() => setSheet(true)}
                       onSold={() => run(owner)}
+                      onShare={
+                        r.mint === USDC_MINT || !r.exit
+                          ? undefined
+                          : () => {
+                              setShareKey(r.mint);
+                              setShareOpen(true);
+                            }
+                      }
                     />
                   )}
                 </li>
@@ -664,6 +707,16 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
           {feeBps > 0 && ` Selling through Exit includes a ${(feeBps / 100).toFixed(1)}% fee, shown before you approve.`}
         </p>
       </footer>
+
+      {shareData && (
+        <ShareSheet
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          options={shareData.options}
+          initial={shareKey}
+          pageUrl={shareData.pageUrl}
+        />
+      )}
 
       <WalletSheet open={sheet} onClose={() => setSheet(false)} wallet={wallet} onConnected={onConnected} />
     </main>

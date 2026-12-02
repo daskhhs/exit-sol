@@ -44,6 +44,7 @@ export function Detail({
   feeBps,
   onConnect,
   onSold,
+  onShare,
 }: {
   row: Row;
   owner: string;
@@ -52,6 +53,7 @@ export function Detail({
   feeBps: number;
   onConnect: () => void;
   onSold: () => void;
+  onShare?: () => void;
 }) {
   const smart = data?.smart ?? null;
   const bag = row.chartValue;
@@ -261,10 +263,19 @@ export function Detail({
                 Sold. View it on Solscan
               </a>
             ) : wallet.address && !isOwner ? (
-              <p className="dnote">
-                You&apos;re connected as a different wallet. You can only sell from the wallet you&apos;re connected
-                with.
-              </p>
+              <>
+                <button className="btn btn-locked" disabled aria-disabled="true">
+                  <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden>
+                    <rect x="4" y="9" width="12" height="8.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                    <path d="M7 9V6.5a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                  </svg>
+                  {chosen ? chosen.button.replace(/ for about \$[\d,.]+$/, "") : "Sell"}
+                </button>
+                <p className="dnote">
+                  You&apos;re connected as a different wallet. You can only sell from the wallet you&apos;re connected
+                  with.
+                </p>
+              </>
             ) : (
               <button className="btn" disabled={!chosen || busy} onClick={doSell}>
                 {!wallet.address
@@ -368,6 +379,14 @@ export function Detail({
             ))}
           </ul>
         </section>
+      )}
+
+      {onShare && (
+        <div className="dshare">
+          <button className="ghost-btn" onClick={onShare}>
+            Share {row.symbol}&apos;s exit
+          </button>
+        </div>
       )}
 
       {smart?.clean && smart.clean.pct < 99 && (
