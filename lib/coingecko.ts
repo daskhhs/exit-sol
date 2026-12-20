@@ -130,9 +130,18 @@ export async function getTrending(): Promise<Trending[]> {
   return poolTokens(await cg(`${NET}/trending_pools?include=base_token&page=1`));
 }
 
-/** The general market: Solana's busiest pools right now (CoinGecko's default sort is 24h trade count). */
+/** Pools below this are ignored for the general market: bots can spam trades through near-empty pools. */
+const MIN_MARKET_LIQUIDITY = 100_000;
+
+/** The general market: Solana's biggest pools by 24h volume, skipping near-empty ones. */
 export async function getMostTraded(): Promise<Trending[]> {
-  return poolTokens(await cg(`${NET}/pools?include=base_token&page=1`));
+  let json: any;
+  try {
+    json = await cg(`${NET}/pools?include=base_token&page=1&sort=h24_volume_usd_desc`);
+  } catch {
+    json = await cg(`${NET}/pools?include=base_token&page=1`);
+  }
+  return poolTokens(json).filter((t) => (t.liquidity ?? 0) >= MIN_MARKET_LIQUIDITY);
 }
 
 /* ── where a token trades + how big sells usually are ───────── */
