@@ -719,7 +719,7 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
           </a>
           {UPDATED && (
             <span className="upd" title="The day this version went live">
-              <i aria-hidden /> Updated {UPDATED}
+              <i aria-hidden /> Last updated {UPDATED}
             </span>
           )}
         </div>

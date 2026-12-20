@@ -1757,6 +1757,12 @@ b.t-bad {
   font-weight: 700;
   color: var(--muted);
 }
+@media (max-width: 640px) {
+  .upd {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+}
 .upd i {
   width: 7px;
   height: 7px;
