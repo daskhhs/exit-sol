@@ -723,12 +723,12 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
             </span>
           )}
         </div>
-        <p className="sources">
+        <p className="sources src-main">
           <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
-            Data by Coingecko API
+            Data by Coingecko API.
           </a>
-          . Sell quotes from Jupiter. Built for Long Tail.
         </p>
+        <p className="sources">Sell quotes from Jupiter. Built for Long Tail.</p>
         <p className="sources">
           Checking a wallet is free.
           {feeBps > 0 && ` Selling through Exit includes a ${(feeBps / 100).toFixed(1)}% fee, shown before you approve.`}

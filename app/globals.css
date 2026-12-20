@@ -1774,6 +1774,15 @@ b.t-bad {
   font-weight: 700;
   text-decoration: none;
 }
+.src-main {
+  font-size: 14px;
+}
+.src-main a {
+  color: var(--text);
+}
+.foot .src-main + .sources {
+  margin-top: -6px;
+}
 .sources a:hover {
   color: var(--text);
 }
