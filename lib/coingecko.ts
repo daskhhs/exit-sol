@@ -99,8 +99,8 @@ const SKIP = new Set([
   "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
 ]);
 
-export async function getTrending(): Promise<Trending[]> {
-  const json = await cg(`${NET}/trending_pools?include=base_token&page=1`);
+/** Base tokens of a page of pools, deduped, with stables and SOL skipped. */
+function poolTokens(json: any): Trending[] {
   const included: any[] = Array.isArray(json?.included) ? json.included : [];
   const tokens = new Map(included.filter((i) => i.type === "token").map((i) => [i.id, i.attributes]));
   const seen = new Set<string>();
@@ -123,6 +123,16 @@ export async function getTrending(): Promise<Trending[]> {
     });
   }
   return out;
+}
+
+/** Today's trending Solana pools. */
+export async function getTrending(): Promise<Trending[]> {
+  return poolTokens(await cg(`${NET}/trending_pools?include=base_token&page=1`));
+}
+
+/** The general market: Solana's busiest pools right now (CoinGecko's default sort is 24h trade count). */
+export async function getMostTraded(): Promise<Trending[]> {
+  return poolTokens(await cg(`${NET}/pools?include=base_token&page=1`));
 }
 
 /* ── where a token trades + how big sells usually are ───────── */

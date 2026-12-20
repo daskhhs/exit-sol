@@ -4,11 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usd, loss } from "@/lib/format";
 import type { BoardRow } from "@/lib/types";
 
-type Kind = "trending" | "stocks";
+type Kind = "trending" | "market" | "stocks";
+const TABS: [Kind, string][] = [
+  ["trending", "Trending"],
+  ["market", "Most traded"],
+  ["stocks", "Stocks"],
+];
 const sev = (l: number) => (l >= 0.1 ? "bad" : l >= 0.02 ? "warn" : "ok");
 
 const SUB: Record<Kind, (size: string) => string> = {
   trending: (s) => `What ${s} of today's trending Solana tokens actually sells for.`,
+  market: (s) => `What ${s} of Solana's most traded tokens actually sells for.`,
   stocks: (s) => `What ${s} of tokenized US stocks on Solana actually sells for.`,
 };
 
@@ -73,9 +79,9 @@ export function Board() {
       </header>
 
       <div className="seg" role="tablist" aria-label="What to show">
-        {(["trending", "stocks"] as Kind[]).map((k) => (
+        {TABS.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""} onClick={() => pick(k)}>
-            {k === "trending" ? "Trending tokens" : "Stocks"}
+            {label}
           </button>
         ))}
       </div>

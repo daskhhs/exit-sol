@@ -19,6 +19,10 @@ import {
   type StreamEvent,
 } from "@/lib/types";
 
+const UPDATED = process.env.NEXT_PUBLIC_UPDATED_AT
+  ? new Date(process.env.NEXT_PUBLIC_UPDATED_AT).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" })
+  : null;
+
 type Status = "idle" | "loading" | "done" | "error";
 const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 type Sev = "ok" | "warn" | "bad" | "pending";
@@ -713,6 +717,11 @@ export default function Exit({ feeBps = 0 }: { feeBps?: number }) {
             </svg>
             Open source
           </a>
+          {UPDATED && (
+            <span className="upd" title="The day this version went live">
+              <i aria-hidden /> Updated {UPDATED}
+            </span>
+          )}
         </div>
         <p className="sources">
           <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">

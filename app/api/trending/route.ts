@@ -1,6 +1,6 @@
-import { getStocks, getTrending, type Trending } from "@/lib/coingecko";
+import { getMostTraded, getStocks, getTrending, type Trending } from "@/lib/coingecko";
 import { quoteToUsdc } from "@/lib/jupiter";
-import { MOCK, mockBoard, mockStocksBoard } from "@/lib/mock";
+import { MOCK, mockBoard, mockMarketBoard, mockStocksBoard } from "@/lib/mock";
 import type { BoardRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,8 @@ export const maxDuration = 20;
 
 const SIZE_USD = 1000;
 const TTL = 25_000; // under the 30s client poll, so every refresh brings new prices
-type Kind = "trending" | "stocks";
+type Kind = "trending" | "market" | "stocks";
+const KINDS: Kind[] = ["trending", "market", "stocks"];
 const cached: Partial<Record<Kind, { t: number; rows: BoardRow[] }>> = {};
 const inflight: Partial<Record<Kind, Promise<BoardRow[]>>> = {};
 
@@ -20,7 +21,8 @@ function rawFor(usd: number, price: number, decimals: number): string {
 }
 
 async function build(kind: Kind): Promise<BoardRow[]> {
-  const trending: Trending[] = kind === "stocks" ? await getStocks() : (await getTrending()).slice(0, 10);
+  const trending: Trending[] =
+    kind === "stocks" ? await getStocks() : (await (kind === "market" ? getMostTraded() : getTrending())).slice(0, 10);
   const rows = await Promise.all(
     trending.map(async (t) => {
       const out = await quoteToUsdc(t.mint, rawFor(SIZE_USD, t.price, t.decimals));
@@ -44,8 +46,12 @@ async function build(kind: Kind): Promise<BoardRow[]> {
 
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
-  const kind: Kind = params.get("kind") === "stocks" ? "stocks" : "trending";
-  if (MOCK) return Response.json({ size: SIZE_USD, at: Date.now(), rows: kind === "stocks" ? mockStocksBoard : mockBoard });
+  const asked = params.get("kind") as Kind;
+  const kind: Kind = KINDS.includes(asked) ? asked : "trending";
+  if (MOCK) {
+    const rows = kind === "stocks" ? mockStocksBoard : kind === "market" ? mockMarketBoard : mockBoard;
+    return Response.json({ size: SIZE_USD, at: Date.now(), rows });
+  }
   try {
     const c = cached[kind];
     const age = c ? Date.now() - c.t : Infinity;

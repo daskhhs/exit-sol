@@ -1715,8 +1715,10 @@ b.t-bad {
 }
 .credit {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 14px;
+  gap: 10px 14px;
   font-size: 14px;
   color: var(--muted);
 }
@@ -1746,6 +1748,22 @@ b.t-bad {
 }
 .gh:hover {
   border-color: var(--text);
+}
+.upd {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.upd i {
+  width: 7px;
+  height: 7px;
+  margin-top: -2px;
+  border-radius: 50%;
+  background: var(--green-text);
+  box-shadow: 0 0 8px rgba(69, 212, 131, 0.6);
 }
 .sources {
   font-size: 13px;

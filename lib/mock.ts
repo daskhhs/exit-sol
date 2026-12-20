@@ -75,6 +75,15 @@ export const mockBoard: BoardRow[] = [
   { mint: "f", symbol: "JUP", image: icon("J", "#1ec28b"), liquidity: 42_000_000, change24h: 1, out: 998, loss: 0.002 },
 ];
 
+export const mockMarketBoard: BoardRow[] = [
+  { mint: "m1", symbol: "FARTCOIN", image: icon("F", "#8a5a2b"), liquidity: 9_800_000, change24h: 6, out: 979, loss: 0.021 },
+  { mint: "m2", symbol: "PENGU", image: icon("P", "#3d7fd1"), liquidity: 6_400_000, change24h: -3, out: 986, loss: 0.014 },
+  { mint: "m3", symbol: "WIF", image: icon("W", "#9b6a3c"), liquidity: 12_000_000, change24h: 2, out: 991, loss: 0.009 },
+  { mint: "m4", symbol: "BONK", image: icon("B", "#d98a1c"), liquidity: 18_000_000, change24h: 1, out: 994, loss: 0.006 },
+  { mint: "m5", symbol: "JUP", image: icon("J", "#1ec28b"), liquidity: 42_000_000, change24h: 0, out: 997, loss: 0.003 },
+  { mint: "m6", symbol: "JTO", image: icon("J", "#3a8f5c"), liquidity: 15_000_000, change24h: -1, out: 998, loss: 0.002 },
+];
+
 export const mockStocksBoard: BoardRow[] = [
   { mint: "s1", symbol: "MSTRx", image: icon("M", "#f7931a"), liquidity: 210_000, change24h: null, out: 954, loss: 0.046 },
   { mint: "s2", symbol: "HOODx", image: icon("H", "#00c805"), liquidity: 340_000, change24h: null, out: 968, loss: 0.032 },
